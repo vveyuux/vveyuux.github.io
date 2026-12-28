@@ -15,11 +15,15 @@
   <a href="/">← Back home</a>
   <h1>All projects</h1>
   {#each archive as project}
-    <a class="row" href={project.repo ? 'https://github.com/' + project.repo : '/assets/medicine.png'}>
+    <svelte:element
+      this={project.repo ? 'a' : 'div'}
+      class="row"
+      href={project.repo ? 'https://github.com/' + project.repo : undefined}
+    >
       <span>{project.year}</span>
       <strong>{project.title}</strong>
       <span>{project.stack}</span>
-      <svg><use href="#external" /></svg>
-    </a>
+      {#if project.repo}<svg><use href="#external" /></svg>{/if}
+    </svelte:element>
   {/each}
 </main>

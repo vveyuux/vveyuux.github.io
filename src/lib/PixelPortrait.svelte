@@ -36,6 +36,7 @@
 <div>
   <canvas width="144" height="144" bind:this={canvas} aria-hidden="true"></canvas>
   <img
+    draggable="false"
     bind:this={image}
     src="/assets/portrait.webp"
     alt="Veerayuth Bussararungsee"
@@ -67,7 +68,7 @@
     transition: opacity 0.24s;
   }
   @media (hover: hover) {
-    canvas:hover {
+    div:hover canvas {
       opacity: 0;
     }
   }

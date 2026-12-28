@@ -1,9 +1,11 @@
 <script lang="ts">
+  import Light from './Light.svelte';
   import Machine from './Machine.svelte';
   import Disks from './Disks.svelte';
   import { onMount } from 'svelte';
 
   import type { Disk } from './drive';
+  let light = $state('noon');
   let machine: Machine;
   let mounted = $state<Disk | null>(null);
   let active = $state(false);
@@ -13,15 +15,18 @@
     canCopy,
   }: { copyEmail: () => Promise<void>; copyLabel: string; canCopy: boolean } = $props();
   onMount(() => {
-    if (location.hash === '#projects') machine.open('Projects');
+    if (location.hash === '#projects') {
+      const projects = document.querySelector<HTMLElement>('.inline[data-disk="Projects"]');
+      if (projects) machine.insert('Projects', projects, true);
+    }
   });
 </script>
 
-<section class="intro" aria-label="Introduction">
-  <div class="sun" aria-hidden="true"></div>
+<section class="intro" data-light={light} aria-label="Introduction">
+  <Light bind:light {active} />
   <div class="desk" aria-hidden="true"></div>
   <div class="brand" aria-label="vveyuux">
-    <img src="/assets/duck.svg" width="32" height="32" alt="" />
+    <img draggable="false" src="/assets/duck.svg" width="32" height="32" alt="" />
     vveyuux
   </div>
   <Machine bind:this={machine} bind:active bind:mounted />

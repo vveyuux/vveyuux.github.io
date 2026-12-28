@@ -23,7 +23,7 @@
     Arcade: 'Pixel Snake',
     Missing: 'Missing file',
   };
-  const icons: App[] = ['About', 'Projects', 'Experience', 'Arcade'];
+  let icons = $derived<App[]>(app === 'About' || app === 'Missing' ? ['About'] : ['About', app]);
   let doc = $state<HTMLDivElement>();
   let menu = $state<'desk' | 'view' | null>(null);
   let wallpaper = $state('Dither');
@@ -87,7 +87,6 @@
       wallpaper = localStorage.getItem('wallpaper') || 'Dither';
     } catch {}
     const format = new Intl.DateTimeFormat('en-US', {
-      timeZone: 'Asia/Bangkok',
       hour: 'numeric',
       minute: '2-digit',
     });
@@ -262,7 +261,7 @@
                 <div class="bio">
                   <PixelPortrait />
                   <h2>Veerayuth<br />Bussararungsee</h2>
-                  <small>Software Developer · Thailand</small>
+                  <small>Software Developer / Thailand</small>
                 </div>
                 <p>
                   I build web and mobile apps at Sirisoft. Some of my favorite projects start with a small
@@ -282,7 +281,7 @@
                   <h2>404</h2>
                   <p>This address doesn’t match a file on my desktop.</p>
                   <div class="actions">
-                    <a href="/">Go home</a><button onclick={() => choose('Projects')}>Open projects</button>
+                    <a href="/">Go home</a><a href="/#projects">Open projects</a>
                   </div>
                 </div>
               {:else if current === 'Projects'}
@@ -295,7 +294,7 @@
                           play();
                         }}
                       >
-                        <img src={'/assets/' + item.id + '.png'} alt="" />
+                        <img draggable="false" src={'/assets/' + item.id + '.png'} alt="" />
                         <span>{item.title}<small>{item.stack}</small></span>›
                       </button>
                     {/each}
@@ -338,9 +337,7 @@
                       >
                         View source ↗
                       </a>{/if}
-                    <a href={'/assets/' + project.id + '.png'} target="_blank" rel="noopener">
-                      <img src={'/assets/' + project.id + '.png'} alt={project.image} />
-                    </a>
+                    <img draggable="false" src={'/assets/' + project.id + '.png'} alt={project.image} />
                   </div>
                 {/if}
               {:else}
@@ -400,9 +397,9 @@
       background 0.11s,
       color 0.11s;
   }
-  .desktop :is(button, a):focus-visible {
-    outline: 2px solid #066e74;
-    outline-offset: -2px;
+  :global(html.keys) .desktop :is(button, a):focus-visible {
+    color: #fff;
+    background: #173833;
   }
   .bar {
     background: var(--paper);

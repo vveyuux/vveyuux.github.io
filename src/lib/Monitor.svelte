@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Disk } from './drive';
   import { projects } from './projects';
+  import Lake from './Lake.svelte';
   import Icon from './Icon.svelte';
   import { clamp } from './camera';
   import { onDestroy } from 'svelte';
@@ -67,8 +68,8 @@
               <div class="row">▸ {project.title}</div>
             {/each}
           {:else if mounted === 'Experience'}
-            <div class="row">Sirisoft · Developer</div>
-            <div class="row">SCB TechX · Intern</div>
+            <div class="row">Sirisoft / Developer</div>
+            <div class="row">SCB TechX / Intern</div>
           {:else}
             <svg class="snake" viewBox="0 0 100 22">
               <path d="M1 18H24V5H45V17H70V8H82" stroke-width="6" stroke-linecap="square" /><rect
@@ -84,7 +85,7 @@
         {/if}
       </div>
     </div>
-  {/if}
+  {:else}<Lake />{/if}
   {#if !sleeping && shown}
     <span class="pointer" style:left={x * 100 + '%'} style:top={y * 100 + '%'}>
       <svg viewBox="0 0 18 23"><path d="M2 1v18l4-4 3 6 4-2-3-6h6z" /></svg>

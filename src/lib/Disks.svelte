@@ -38,7 +38,6 @@
     z-index: 1;
   }
   button {
-    --plastic: #295f69;
     --angle: -9deg;
     position: relative;
     width: min(10.1vw, 16.5svh, 180px);
@@ -49,11 +48,9 @@
     -webkit-tap-highlight-color: transparent;
   }
   button[data-disk='Experience'] {
-    --plastic: #c96039;
     --angle: 4deg;
   }
   button[data-disk='Arcade'] {
-    --plastic: #e3a635;
     --angle: -4deg;
   }
   .eject {
@@ -181,7 +178,7 @@
   button:active .disk {
     transform: translateY(-4%) rotateX(20deg) scale(1.04);
   }
-  @media (max-width: 780px) and (min-height: 576px), (max-aspect-ratio: 1/1), (max-width: 629px) {
+  @media (max-width: 780px) and (min-height: 576px), (max-aspect-ratio: 1/1), (max-width: 559px) {
     nav {
       inset: auto 0 2.4%;
       gap: 4vw;

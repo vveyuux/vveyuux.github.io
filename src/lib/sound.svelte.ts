@@ -47,6 +47,13 @@ type Cue =
   | 'unplug'
   | 'on'
   | 'off'
+  | 'wide'
+  | 'wideUp'
+  | 'keyUp'
+  | 'attach'
+  | 'detach'
+  | 'peel'
+  | 'paper'
   | 'key'
   | 'press'
   | 'release'
@@ -161,9 +168,31 @@ export function play(effect: Cue = 'tap', pan = 0, strength = 1) {
       air(1200, 175, 0.52, 0.07);
       tone(423, 89, 0.39, 0.037);
       break;
+    case 'wide':
+      sample(4.25, 0.116, 0.63, rate * 0.87, 0, objects);
+      break;
+    case 'wideUp':
+      sample(4.385, 0.14, 0.56, rate * 0.87, 0, objects);
+      break;
     case 'key':
       keyIndex = (keyIndex + 1 + Math.floor(Math.random() * 3)) % 5;
-      sample(keyIndex * 0.3, 0.292, 0.66, rate * 0.94, 0, objects);
+      sample(keyIndex * 0.3, 0.115, 0.63, rate * 0.98, 0, objects);
+      break;
+    case 'keyUp':
+      sample(Math.floor(Math.random() * 5) * 0.3 + 0.135, 0.119, 0.63, rate, 0, objects);
+      break;
+    case 'attach':
+      sample(4.6, 0.31, 0.58, rate * 0.98, 0, objects);
+      sample(2.61, 0.13, 0.31, 1.4, 0.04);
+      break;
+    case 'detach':
+      sample(1.17, 0.29, 0.61, rate * 1.28);
+      break;
+    case 'peel':
+      sample(3.4, 0.25, 0.42, rate, 0, objects);
+      break;
+    case 'paper':
+      sample(3.67, 0.52, 0.36, rate, 0, objects);
       break;
     case 'press':
     case 'release':

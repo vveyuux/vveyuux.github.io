@@ -6,6 +6,7 @@
   import type { Pose } from './workstation';
   import { startRenderer } from './renderer';
 
+  import Note from './Note.svelte';
   import Duck from './Duck.svelte';
   import Peripherals from './Peripherals.svelte';
   import Monitor from './Monitor.svelte';
@@ -21,6 +22,7 @@
   let glass: HTMLDivElement;
   let screen: HTMLDivElement;
   let trigger: HTMLButtonElement;
+  let note = $state<Note>();
   let toy: Duck;
   let perched = $state(true);
   let peripherals = $state<Peripherals>();
@@ -98,6 +100,7 @@
   function measure() {
     const r = stage.getBoundingClientRect(),
       socket = wall.getBoundingClientRect();
+    if (flying && (width !== innerWidth || height !== innerHeight)) flying.remove();
     width = innerWidth;
     height = innerHeight;
     unit = r.width;
@@ -196,9 +199,9 @@
     trigger.style.width = hitSize + 'px';
     trigger.style.height = size * 1.32 + 'px';
     const bird = project(p, -0.224, 0.778, 0.11);
+    note?.place(p, unit, progress);
     toy.place(bird.x, bird.y, size, canvas.hidden || !pose?.perched);
-    const port = project(p, 0, -0.515, 0);
-    peripherals?.connect(port.x, port.y);
+    if (!progress) peripherals?.connect(p, !!drag && !drag.rotate && didDrag, unit);
     tip.style.transform = translate(homeX, homeY - unit * 1.02) + ' translate(-50%,-100%)';
     slot = project(p, 0.179, -0.337, 0.44);
     const slotWidth = size * 0.39 * Math.max(0.15, Math.cos(p.yaw));
@@ -461,7 +464,7 @@
     if (mounted && powered && !reading && !sleeping && monitor?.overPreview()) open(mounted);
   }
 
-  function loadScreen() {
+  function loadScreen(launch = false) {
     stopScreen();
     if (!powered) return;
     if (!mounted) {
@@ -472,13 +475,14 @@
     play('read', pan(slot.x));
     readTimer = setTimeout(() => {
       reading = false;
-      wake();
+      if (launch && mounted) open(mounted);
+      else wake();
     }, 800);
   }
 
   async function transfer(source: HTMLElement, out: boolean) {
     if (reduced) return;
-    const motion = moveDisk(source, slot, unit, out);
+    const motion = moveDisk(source, drive, slot, unit, out);
     flying = motion;
     source.style.opacity = '0';
     await motion.finished;
@@ -494,9 +498,9 @@
     stopScreen();
     play('eject', pan(slot.x));
     drive.hidden = true;
-    await transfer(source, true);
     mounted = null;
     sourceInDrive = undefined;
+    await transfer(source, true);
     if (restoreFocus) source.focus({ preventScroll: true });
     wake();
     request();
@@ -507,10 +511,16 @@
     void loadDesktop().catch(() => {});
   }
 
-  export async function insert(file: Disk, source: HTMLElement) {
+  export async function insert(file: Disk, source: HTMLElement, launch = false) {
     if (flying || cord || drag || active) return;
     const same = mounted === file;
     if (!same) prepareDesktop();
+    if (launch) {
+      entrance = 1;
+      measure();
+      await new Promise(requestAnimationFrame);
+      if (!stage?.isConnected) return;
+    }
     if (mounted) await eject();
     if (same || !stage?.isConnected) return;
     wake();
@@ -519,13 +529,15 @@
     if (!stage?.isConnected) return;
     sourceInDrive = source;
     mounted = file;
+    drive.hidden = false;
     play('disk', pan(slot.x));
-    loadScreen();
+    loadScreen(launch);
     request();
   }
 
   export async function open(file: App = 'About') {
     if (!stage || active || cord || drag || flying) return;
+    if (file !== 'About' && file !== 'Missing' && (file !== mounted || reading)) return;
     if (!powered) power();
     lastFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     measure();
@@ -554,6 +566,7 @@
 
   function keyboard(e: KeyboardEvent) {
     if (!active) {
+      if (e.key.length !== 1 && e.target instanceof Element && e.target.closest('.lighting')) return;
       if (missing || e.metaKey || e.ctrlKey || e.altKey || e.repeat || e.defaultPrevented) return;
       if (e.key === 'Escape' && mounted) {
         eject();
@@ -564,7 +577,7 @@
         e.key.length === 1 ||
         ['Enter', 'Shift', 'Backspace', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ArrowUp'].includes(e.key)
       )
-        peripherals?.type(e.key);
+        peripherals?.type(e.key, e.code || e.key);
       return;
     }
     if (e.key === 'Escape') {
@@ -651,7 +664,15 @@
   bind:this={stage}
 >
   {#if !ready}
-    <img class="still" src="/assets/station.webp" width="212" height="332" fetchpriority="high" alt="" />
+    <img
+      draggable="false"
+      class="still"
+      src="/assets/station.webp"
+      width="212"
+      height="332"
+      fetchpriority="high"
+      alt=""
+    />
   {/if}
   <button
     class="socket"
@@ -665,17 +686,19 @@
   </button>
   {#if !missing}
     <span aria-hidden="true" class="hint">
-      {unplugged
-        ? 'Plug me in'
-        : !powered
-          ? 'Power on'
-          : sleeping
-            ? 'Wake me up'
-            : reading
-              ? 'Reading…'
-              : mounted
-                ? 'Open ' + mounted
-                : 'Click the screen'}
+      {#if unplugged}
+        Plug me in
+      {:else if !powered}
+        Power on
+      {:else if sleeping}
+        Wake me up
+      {:else if reading}
+        Reading…
+      {:else if mounted}
+        Open {mounted}
+      {:else}
+        <span class="click">Click</span><span class="tap">Tap</span> the screen
+      {/if}
       <svg viewBox="0 0 50 30"><path d="M46 2Q42 25 5 21M14 13L4 21L13 29" /></svg>
     </span>
   {/if}
@@ -707,6 +730,7 @@
       width="212"
       height="332"
       fetchpriority="high"
+      draggable="false"
       class="poster"
       bind:this={poster}
     />
@@ -715,12 +739,6 @@
         {#if missing}
           <div class="error">404 <span>☹</span></div>
         {:else}
-          <div class="portrait" aria-hidden="true">
-            <div class="microbar">◆ &nbsp; File &nbsp; Edit &nbsp; Image &nbsp; Palette</div>
-            <div class="photo"></div>
-            <div class="palette">✥ ✎<br />◫ ✕<br />▧ ●<br />☞ ◆<br />✚ ☼</div>
-            <div class="chips"></div>
-          </div>
           <Monitor bind:this={monitor} {mounted} {reading} {sleeping} />
         {/if}
         <div
@@ -793,8 +811,9 @@
       inert={active}
       hidden
     >
-      <span></span>
+      <span class="disk-edge"></span>
     </button>
+    {#if !missing}<Note bind:this={note} {active} />{/if}
     <Duck bind:this={toy} bind:perched {active} {quack} invalidate={request} />
     <span class="sr-only" aria-live="polite">
       {!powered
@@ -904,12 +923,17 @@
   .scene.unplugged:not(.pulling, .dragging) .hint {
     display: block;
   }
+  .tap {
+    display: none;
+  }
   @media (pointer: coarse) {
-    .scene:not(.off, .sleeping, .reading, .loaded) .hint {
-      font-size: 0;
+    .click {
+      display: none;
     }
-    .scene:not(.off, .sleeping, .reading, .loaded) .hint::before {
-      content: 'Tap the screen';
+    .tap {
+      display: inline;
+    }
+    .scene:not(.off, .sleeping, .reading, .loaded) .hint {
       font-size: 18px;
     }
     .scene:not(.off, .sleeping, .reading, .loaded) .hint svg {
@@ -1000,9 +1024,7 @@
   .switch:active {
     background: radial-gradient(#40200055 17%, transparent 42%);
   }
-  .switch:focus-visible {
-    outline-color: #ae4d18;
-  }
+
   .plug {
     width: 52px;
     height: 52px;
@@ -1181,20 +1203,12 @@
     display: block;
     margin: auto;
     height: clamp(3px, calc(var(--unit) * 0.019), 7px);
-    width: 80%;
-    background: linear-gradient(#0004, transparent 46%, #fff4 60%, #0002), #326c74;
-    border-radius: 2px;
-    box-shadow: 0 1.5px 1px #352312;
-    transition: translate 0.18s;
-  }
-  .drive[data-disk='Arcade'] span {
-    background-color: #dca635;
-  }
-  .drive[data-disk='Experience'] span {
-    background-color: #c96039;
+    width: 90%;
   }
   .drive:is(:hover, :focus-visible) span {
-    translate: 0 2px;
+    box-shadow:
+      0 1px 2px #5b2602,
+      0 0 6px #ffba61;
   }
   .reading .drive::after {
     content: '';
@@ -1283,7 +1297,7 @@
     background: inherit;
   }
   .squawk .tip,
-  .trigger:focus-visible ~ .tip {
+  :global(html.keys) .trigger:focus-visible ~ .tip {
     opacity: 1;
   }
   .active :is(.tip, .trigger),
@@ -1324,8 +1338,6 @@
     background: repeating-linear-gradient(transparent 0 2px, #182d3e09 2px 3px);
   }
   .picture,
-  .portrait,
-  .photo,
   .system {
     position: absolute;
     inset: 0;
@@ -1376,50 +1388,6 @@
       opacity: 0;
     }
   }
-  .portrait {
-    color: #0d3138;
-    background: #75afb4;
-    font: bold 2.8cqw/1.1 monospace;
-    transition:
-      filter 0.23s,
-      opacity 0.24s 0.21s;
-  }
-  .microbar {
-    background: #d1ffff;
-    border-bottom: 0.42cqw solid;
-    padding: 1.4cqh 4cqw;
-  }
-  .photo {
-    inset: 13% 6% 8% 16%;
-    background: #427f84 url('/assets/portrait.webp') center top/100% 130% no-repeat;
-    background-blend-mode: luminosity;
-    border: 0.7cqw solid;
-    box-shadow: 1cqw 1cqw #2c5054;
-  }
-  .photo::after {
-    content: '';
-    position: absolute;
-    inset: 0;
-    background: linear-gradient(#46f8ff1c, #6fefff26);
-  }
-  .palette {
-    position: absolute;
-    top: 13%;
-    left: 2%;
-    line-height: 1.65;
-    padding: 1.6cqw;
-    background: #a8d8db;
-    border: 0.55cqw solid;
-  }
-  .chips {
-    position: absolute;
-    bottom: 4%;
-    left: 11%;
-    width: 48%;
-    height: 10%;
-    background: repeating-linear-gradient(90deg, #273f4b 0 10%, #bce6ed 10% 20%);
-    border: 1cqw solid #162932;
-  }
   .boot {
     display: grid;
     height: 100%;
@@ -1442,10 +1410,6 @@
     pointer-events: auto;
     opacity: 1;
     transition-delay: 0.42s;
-  }
-  .active .portrait {
-    opacity: 0;
-    filter: brightness(1.6);
   }
   .active .error {
     opacity: 0;
@@ -1481,31 +1445,31 @@
       border-radius: 6.5% / 4%;
     }
   }
-  @media (max-width: 780px) and (min-height: 576px), (max-aspect-ratio: 1/1), (max-width: 629px) {
+  @media (max-width: 780px) and (min-height: 576px), (max-aspect-ratio: 1/1), (max-width: 559px) {
     .scene:not(.missing) {
       --unit: min(44vw, max(103px, calc((100svh - 300px) * 0.3)), 22svh);
       bottom: calc(var(--depth) - var(--unit) * 0.16);
       left: calc(40% - var(--unit) / 2);
     }
     .socket {
-      left: calc(50% + min(42vw, 1.18 * var(--unit)));
+      left: calc(50% + min(47vw, max(143px, 1.18 * var(--unit))));
       top: 53%;
     }
     .hint {
-      top: -3%;
-      left: 88%;
+      top: -1%;
+      left: 91%;
     }
     .cable {
       stroke-width: 4;
     }
   }
-  @media (max-height: 575px) and (min-width: 630px) {
+  @media (max-height: 575px) and (min-width: 560px) and (orientation: landscape) {
     .hint {
       top: -12%;
       font-size: 16px;
     }
     .socket {
-      left: 170%;
+      left: calc(50% + min(24vw, max(136px, 1.2 * var(--unit))));
     }
   }
   @media (max-height: 620px) {

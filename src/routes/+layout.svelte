@@ -1,44 +1,24 @@
 <script lang="ts">
   import '../app.css';
-  import { onMount, tick } from 'svelte';
-  import { play, sound } from '$lib/sound.svelte';
+  import { onMount } from 'svelte';
+  import { play, sound, toggleSound } from '$lib/sound.svelte';
   let { children } = $props();
   let ready = $state(false);
-  let menu = $state(false);
-  let toggle: HTMLButtonElement;
-  function closeMenu() {
-    if (menu) {
-      menu = false;
-      toggle.focus();
-    }
-  }
   onMount(() => {
     ready = true;
+    document.documentElement.classList.add('ready');
     try {
       sound.enabled = localStorage.getItem('sound') === 'on';
     } catch {}
   });
-  function toggleSound() {
-    sound.enabled = !sound.enabled;
-    play('open');
-    try {
-      localStorage.setItem('sound', sound.enabled ? 'on' : 'off');
-    } catch {}
-  }
   function onClick(event: MouseEvent) {
     const target = event.target;
-    if (!(target instanceof Element)) return;
-    if (!target.closest('.menu')) menu = false;
-    if (target.closest('a, summary, .menu, .copy')) play();
+
+    if (target instanceof Element && target.closest('a,summary,.copy')) play();
   }
 </script>
 
-<svelte:window
-  onclick={onClick}
-  onkeydown={(event) => {
-    if (event.key === 'Escape') closeMenu();
-  }}
-/>
+<svelte:window onclick={onClick} />
 <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
   <symbol id="external" viewBox="0 0 24 24"><path d="M5 19 19 5M6 5h13v13" /></symbol>
   <symbol id="email" viewBox="0 0 24 24">
@@ -50,43 +30,15 @@
   </symbol>
 </svg>
 <a class="skip" href="#main">Skip to content</a>
-<header id="home" class={{ ready, 'menu-open': menu }}>
-  <a class="brand" href="/" aria-label="vveyuux home">
-    <img width="40" height="28" src="/assets/mark.svg" alt="" />vveyuux
-  </a>
-  <nav id="navigation" aria-label="Main">
-    <a href="/#projects">Projects</a>
-    <a href="/#experience">Experience</a>
-    <a href="/#about">About</a>
-  </nav>
-  <div class="tools">
-    <button
-      class="sound"
-      aria-pressed={sound.enabled}
-      onclick={toggleSound}
-      aria-label={sound.enabled ? 'Sound on' : 'Sound off'}
-      hidden={!ready}
-    >
-      <span class="wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
-      <span class="sound-text">Sound {sound.enabled ? 'on' : 'off'}</span>
-    </button>
-    <a class="pill" href="/#contact">Let’s talk <svg><use href="#external" /></svg></a>
-    <button
-      bind:this={toggle}
-      class="menu"
-      aria-controls="navigation"
-      aria-expanded={menu}
-      onclick={async () => {
-        menu = !menu;
-        if (menu) {
-          await tick();
-          document.querySelector<HTMLElement>('nav a')?.focus();
-        }
-      }}
-      aria-label="Menu"
-      hidden={!ready}
-    ></button>
-  </div>
-</header>
+<div id="home"></div>
+<button
+  class="sound"
+  aria-pressed={sound.enabled}
+  onclick={toggleSound}
+  aria-label={sound.enabled ? 'Sound on' : 'Sound off'}
+  hidden={!ready}
+>
+  <span class="wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
+  <span class="sound-text">Sound {sound.enabled ? 'on' : 'off'}</span>
+</button>
 {@render children()}
-<footer>© Veerayuth Bussararungsee <a href="#home">Back to top <svg><use href="#down" /></svg></a></footer>

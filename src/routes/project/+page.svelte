@@ -12,7 +12,7 @@
 </svelte:head>
 
 <main id="main" class="content archive">
-  <a href="/#projects">← Back home</a>
+  <a href="/">← Back home</a>
   <h1>All projects</h1>
   {#each archive as project}
     <a class="row" href={project.repo ? 'https://github.com/' + project.repo : '/assets/medicine.png'}>

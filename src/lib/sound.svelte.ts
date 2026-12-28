@@ -24,3 +24,11 @@ export function play(effect: 'tap' | 'open' | 'close' | 'tick' = 'tap') {
   oscillator.start(now);
   oscillator.stop(now + duration);
 }
+
+export function toggleSound() {
+  sound.enabled = !sound.enabled;
+  play('open');
+  try {
+    localStorage.setItem('sound', sound.enabled ? 'on' : 'off');
+  } catch {}
+}

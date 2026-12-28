@@ -1,81 +1,47 @@
 <script lang="ts">
+  import Machine from './Machine.svelte';
   import { onMount } from 'svelte';
-  import Desktop from './Desktop.svelte';
   import { play } from './sound.svelte';
 
-  let desktop: Desktop;
-  let clock = $state('');
-  let computer: HTMLButtonElement;
+  let machine: Machine;
+  let active = $state(false);
   onMount(() => {
-    const format = new Intl.DateTimeFormat('en-US', {
-      timeZone: 'Asia/Bangkok',
-      hour: '2-digit',
-      minute: '2-digit',
-    });
-    const update = () => (clock = format.format(new Date()));
-    update();
-    const timer = setInterval(update, 10000);
-    const motion = matchMedia('(prefers-reduced-motion: reduce)');
-    function follow(event: PointerEvent) {
-      if (motion.matches || event.pointerType !== 'mouse') return;
-      const x = (event.clientX / innerWidth - 0.5) * 18;
-      const y = (event.clientY / innerHeight - 0.5) * 12;
-      computer.style.setProperty('--look', `translate(${x}%, ${y}%)`);
-    }
-    window.addEventListener('pointermove', follow);
-    return () => {
-      clearInterval(timer);
-      window.removeEventListener('pointermove', follow);
-    };
+    if (location.hash === '#projects') machine.open('Projects');
   });
+  let {
+    copyEmail,
+    copyLabel,
+    canCopy,
+  }: {
+    copyEmail: () => Promise<void>;
+    copyLabel: string;
+    canCopy: boolean;
+  } = $props();
 </script>
 
 <section class="intro" aria-label="Introduction">
-  <div class="greeting">
-    <button
-      class="computer"
-      aria-label="Click me! Explore Veerayuth’s desktop"
-      aria-haspopup="dialog"
-      bind:this={computer}
-      disabled={!clock}
-      onclick={() => desktop.open()}
-      onpointerenter={() => play('tick')}
-    >
-      <img
-        src="/assets/computer.webp"
-        srcset="/assets/computer-small.webp 540w, /assets/computer.webp 960w"
-        sizes="(max-width: 740px) min(62vw, 34svh, 330px), clamp(274px, 41svh, 446px)"
-        width="960"
-        height="640"
-        fetchpriority="high"
-        alt="Beige vintage computer with a smiling blue screen"
-      />
-      <svg class="face" viewBox="0 0 100 70" aria-hidden="true">
-        <g class="eyes"><path d="M15 5h12v23H15zm58 0h12v23H73z" /></g>
-        <path d="M20 40h10v9h10v6h20v-6h10v-9h10v11H70v7H60v6H40v-6H30v-7H20Z" />
-      </svg>
-      <svg class="spark" viewBox="0 0 64 64" aria-hidden="true">
-        <path
-          d="M22 14Q23 34 40 35Q24 36 22 56Q20 37 5 35Q21 33 22 14ZM47 2Q48 15 59 16Q48 17 47 30Q46 17 36 16Q46 15 47 2Z"
-        />
-      </svg>
-      <span class="hint" aria-hidden="true">
-        Click me!
-        <svg viewBox="0 0 96 58">
-          <path d="M92 5C94 48 51 55 51 33C51 17 80 29 57 48Q37 62 5 41M10 56 4 40l18-2" />
-        </svg>
-      </span>
-    </button>
-    <h1>
-      Hey, I’m <span>
-        Veerayuth<svg viewBox="0 0 320 20" preserveAspectRatio="none" aria-hidden="true">
-          <path d="M4 16Q123 -4 316 9Q168 4 51 18" />
-        </svg>
-      </span><b>.</b>
-    </h1>
+  <Machine bind:this={machine} bind:active />
+  <div class="letter" inert={active}>
+    <h1>Hey, I’m Veerayuth</h1>
     <p>
-      A <strong>software developer</strong> based in Thailand.<br />I build simple, intuitive web and mobile
-      apps.
+      I’m a software developer based in Thailand. I build web and mobile apps, and I like making everyday
+      tasks a little easier.
+    </p>
+    <p>
+      Explore my
+      <button class="inline" onclick={() => machine.open('Projects')} onpointerenter={() => play('tick')}>
+        projects<span class="peek" aria-hidden="true">
+          <img src="/assets/bill-preview.webp" loading="lazy" alt="" />Electric Bill Calculator
+        </span>
+      </button>,
+      <button class="inline" onclick={() => machine.open('Experience')} onpointerenter={() => play('tick')}>
+        experience<span class="peek jobs" aria-hidden="true">
+          <b>Sirisoft</b>Software Developer<b>SCB TechX</b>Engineering Intern
+        </span>
+      </button>, or
+      <button class="inline" onclick={() => machine.open('Arcade')} onpointerenter={() => play('tick')}>
+        play a game<span class="peek snake-preview" aria-hidden="true">▟▀▀▙ ▪</span>
+      </button>.
     </p>
     <div class="socials">
       <a aria-label="GitHub" data-tooltip="GitHub" href="https://github.com/vveyuux">
@@ -97,22 +63,26 @@
           />
         </svg>
       </a>
-      <a aria-label="Email Veerayuth" data-tooltip="Email" href="mailto:vbussararungsee.work@gmail.com">
-        <svg><use href="#email" /></svg>
+
+      <a
+        class="resume"
+        data-tooltip="Résumé"
+        aria-label="Résumé"
+        href="/resume.pdf"
+        target="_blank"
+        rel="noopener"
+      >
+        <svg viewBox="0 0 24 24"><path d="M5 2.5h9l5 5v14H5zM14 3v5h5M9 12h6M9 16h4" /></svg>
       </a>
-      <a class="resume" href="/resume.pdf" target="_blank" rel="noopener">
-        Résumé <svg><use href="#external" /></svg>
-      </a>
+      {#if canCopy}
+        <button class="copy" aria-label="Copy email" data-tooltip={copyLabel} onclick={copyEmail}>
+          <svg><use href="#email" /></svg><span class="sr-only" aria-live="polite">{copyLabel}</span>
+        </button>
+      {:else}
+        <a aria-label="Email Veerayuth" href="mailto:vbussararungsee.work@gmail.com">
+          <svg><use href="#email" /></svg>
+        </a>
+      {/if}
     </div>
   </div>
-  <div class="edges">
-    <span>
-      <svg viewBox="0 0 24 24">
-        <circle cx="12" cy="12" r="10" /><ellipse cx="12" cy="12" rx="4.5" ry="10" /><path d="M2 12h20" />
-      </svg>
-      Thailand <time>{clock}</time>
-    </span>
-    <a href="#projects">Scroll down <svg><use href="#down" /></svg></a>
-  </div>
 </section>
-<Desktop bind:this={desktop} />

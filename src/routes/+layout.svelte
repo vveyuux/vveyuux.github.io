@@ -38,7 +38,11 @@
   aria-label={sound.enabled ? 'Sound on' : 'Sound off'}
   hidden={!ready}
 >
-  <span class="wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
-  <span class="sound-text">Sound {sound.enabled ? 'on' : 'off'}</span>
+  <svg viewBox="0 0 24 24" aria-hidden="true">
+    <path d="M3 9h4l6-5v16l-6-5H3z" />
+    {#if sound.enabled}<path d="M16 8.5q3.5 3.5 0 7M19 5q7 7 0 14" />{:else}<path
+        d="M17 9.5l5 5m0-5-5 5"
+      />{/if}
+  </svg>
 </button>
 {@render children()}

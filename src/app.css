@@ -155,7 +155,7 @@ html:not(.ready) .socket {
   mix-blend-mode: soft-light;
 }
 .brand,
-.sound {
+.sound:not([hidden]) {
   position: absolute;
   top: clamp(16px, 4.4svh, 65px);
   height: 44px;
@@ -265,50 +265,16 @@ html:not(.ready) .socket {
 }
 .sound:not([hidden]) {
   right: var(--edge);
-  gap: 10px;
+  width: 44px;
+  justify-content: center;
+  margin-right: -9px;
   z-index: 4;
   color: #173c36;
-  font-weight: 600;
-  letter-spacing: -0.02em;
-  font-size: 15px;
 }
-.sound-text {
-  order: -1;
-}
-.wave {
-  display: flex;
-  align-items: center;
-  gap: 3px;
-  height: 20px;
-}
-.wave i {
-  width: 2px;
-  background: currentColor;
-  height: 28%;
-  border-radius: 2px;
-}
-.wave i:nth-child(2) {
-  height: 56%;
-  animation-delay: -0.32s;
-}
-.wave i:nth-child(3) {
-  height: 91%;
-  animation-delay: -0.17s;
-}
-.wave i:nth-child(4) {
-  height: 67%;
-  animation-delay: -0.42s;
-}
-.sound:is(:hover, [aria-pressed='true']) i {
-  animation-name: signal;
-  animation-duration: 0.55s;
-  animation-iteration-count: infinite;
-  animation-direction: alternate;
-}
-@keyframes signal {
-  to {
-    height: 15%;
-  }
+.sound svg {
+  width: 25px;
+  height: 25px;
+  stroke-width: 1.9;
 }
 body:has(.scene.active) .sound {
   visibility: hidden;
@@ -379,7 +345,7 @@ main.missing h1 {
     --edge: clamp(18px, 6vw, 60px);
   }
   .intro {
-    --depth: 23%;
+    --depth: 30.5%;
     min-height: max(100svh, 568px);
   }
   .brand,
@@ -393,9 +359,6 @@ main.missing h1 {
   .brand img {
     width: 27px;
     height: 27px;
-  }
-  .sound:not([hidden]) {
-    font-size: 14px;
   }
   .letter {
     top: clamp(76px, 10.3svh, 126px);
@@ -473,6 +436,7 @@ main.missing h1 {
     animation: none !important;
   }
 }
+html:not(.ready) .hardware,
 html:not(.ready) .on-desk,
 html:not(.ready) .hint {
   visibility: hidden;

@@ -1,15 +1,16 @@
 <script lang="ts">
-  import type { App } from './Desktop.svelte';
+  import type { Disk } from './drive';
   import Icon from './Icon.svelte';
   import { play } from './sound.svelte';
-  let { open }: { open: (app: App, source: HTMLElement) => void } = $props();
+  let { open, mounted }: { mounted: Disk | null; open: (app: Disk, source: HTMLElement) => void } = $props();
   const disks = ['Projects', 'Experience', 'Arcade'] as const;
 </script>
 
-<nav aria-label="Open a disk">
+<nav aria-label="Floppy disks">
   {#each disks as disk, i}
     <button
-      class="inline"
+      class={['inline', { mounted: mounted === disk }]}
+      aria-label={mounted === disk ? 'Eject ' + disk : 'Insert ' + disk}
       style:--order={i}
       data-disk={disk}
       onclick={(e) => open(disk, e.currentTarget)}
@@ -17,6 +18,7 @@
         if (e.pointerType === 'mouse') play('tick');
       }}
     >
+      <span class="eject"><svg viewBox="0 0 24 24"><path d="M3 14h18L12 4zM4 19h16" /></svg>Eject</span>
       <span class="disk">
         <span class="shutter"></span>
         <span class="paper"><Icon name={disk} /><span>{disk}</span></span>
@@ -53,6 +55,36 @@
   button[data-disk='Arcade'] {
     --plastic: #e3a635;
     --angle: -4deg;
+  }
+  .eject {
+    display: none;
+  }
+  .mounted .disk {
+    visibility: hidden;
+  }
+  .mounted .eject {
+    position: absolute;
+    inset: 10% 8%;
+    display: grid;
+    justify-items: center;
+    align-content: center;
+    gap: 0.25em;
+    transform: rotate(var(--angle));
+    border: 1.6px dashed #73512b;
+    border-radius: 8%;
+    background: #f2cc9344;
+    font:
+      650 clamp(12px, 1.25vw, 20px)/1.1 DM,
+      sans-serif;
+    color: #53391f;
+  }
+  .mounted:hover .eject {
+    background: #ffeac780;
+  }
+  .mounted .eject svg {
+    width: 1.25em;
+    height: 1.25em;
+    fill: currentColor;
   }
   .disk {
     display: block;
@@ -151,12 +183,12 @@
   }
   @media (max-width: 780px) and (min-height: 576px), (max-aspect-ratio: 1/1), (max-width: 629px) {
     nav {
-      inset: auto 0 3.9%;
+      inset: auto 0 2.4%;
       gap: 4vw;
       justify-content: center;
     }
     button {
-      width: min(25vw, 14.4svh, 146px);
+      width: min(24vw, 13.5svh, 146px);
     }
     .paper {
       font-size: 13.5cqw;

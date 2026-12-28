@@ -46,6 +46,7 @@ export function startRenderer(canvas: HTMLCanvasElement, invalidate: () => void)
         current.yaw !== target.yaw ||
         current.pitch !== target.pitch ||
         current.on !== target.on ||
+        current.perched !== target.perched ||
         current.bounce !== target.bounce ||
         current.closeUp !== target.closeUp)
     ) {

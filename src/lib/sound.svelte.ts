@@ -1,6 +1,11 @@
 export const sound = $state({ enabled: false });
 let context: AudioContext | undefined;
 let foley: AudioBuffer | undefined;
+let objects: AudioBuffer | undefined;
+let friction: { source: AudioBufferSourceNode; gain: GainNode; pan: StereoPannerNode } | undefined;
+let quiet: ReturnType<typeof setTimeout>;
+let keyIndex = 0;
+
 let loading: Promise<void> | undefined;
 let master: GainNode | undefined;
 let noise: AudioBuffer | undefined;
@@ -18,12 +23,14 @@ function prepare() {
     for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1;
   }
   if (ctx.state === 'suspended') void ctx.resume();
-  loading ??= fetch('/assets/desk.mp3')
-    .then((r) => r.arrayBuffer())
-    .then((a) => ctx.decodeAudioData(a))
-    .then((b) => {
-      foley = b;
-    })
+  loading ??= Promise.all(
+    ['desk', 'objects'].map(async (name) => {
+      const buffer = await ctx.decodeAudioData(await (await fetch('/assets/' + name + '.mp3')).arrayBuffer());
+      if (name === 'desk') foley = buffer;
+      else objects = buffer;
+    }),
+  )
+    .then(() => {})
     .catch(() => {
       loading = undefined;
     });
@@ -41,17 +48,23 @@ type Cue =
   | 'on'
   | 'off'
   | 'key'
+  | 'press'
+  | 'release'
+  | 'impact'
+  | 'eject'
+  | 'read'
+  | 'wake'
   | 'grab'
   | 'drop'
   | 'snap'
   | 'disk'
   | 'turn';
 
-export function play(effect: Cue = 'tap', pan = 0) {
+export function play(effect: Cue = 'tap', pan = 0, strength = 1) {
   const ctx = prepare();
   if (!ctx || !master) return;
   const now = ctx.currentTime;
-  if (effect === 'key' || effect === 'turn') {
+  if (effect === 'turn') {
     if (now - lastKey < 0.055) return;
     lastKey = now;
   }
@@ -93,14 +106,14 @@ export function play(effect: Cue = 'tap', pan = 0) {
     envelope(filter, delay, duration, gain, duration * 0.17);
     src.start(now + delay, Math.random() * 0.12, duration);
   }
-  function sample(from: number, duration: number, volume: number, speed = 1, delay = 0) {
-    if (!foley) {
+  function sample(from: number, duration: number, volume: number, speed = 1, delay = 0, bank = foley) {
+    if (!bank) {
       air(1800, 320, 0.093, 0.18 * volume, delay);
       return;
     }
     const src = ctx!.createBufferSource(),
       gain = ctx!.createGain();
-    src.buffer = foley;
+    src.buffer = bank;
     src.playbackRate.value = speed;
     const stop = now + delay + duration / speed;
     gain.gain.setValueAtTime(volume, now + delay);
@@ -149,7 +162,35 @@ export function play(effect: Cue = 'tap', pan = 0) {
       tone(423, 89, 0.39, 0.037);
       break;
     case 'key':
-      sample(0.084, 0.155, 0.32, 1.5 * rate);
+      keyIndex = (keyIndex + 1 + Math.floor(Math.random() * 3)) % 5;
+      sample(keyIndex * 0.3, 0.292, 0.66, rate * 0.94, 0, objects);
+      break;
+    case 'press':
+    case 'release':
+      sample(effect === 'press' ? 1.5 : 1.8, 0.24, 0.52, rate, 0, objects);
+      break;
+    case 'impact':
+      sample(
+        Math.random() < 0.5 ? 2.1 : 2.4,
+        0.27,
+        strength * 0.56,
+        rate * (1.22 - strength * 0.3),
+        0,
+        objects,
+      );
+      tone(150, 61, 0.135, 0.1 * strength);
+      break;
+    case 'read':
+      for (let i = 0; i < 4; i++) sample(2.59, 0.083, 0.26, 1.18 + i * 0.16, i * 0.124);
+      tone(108, 182, 0.65, 0.047, 0, 'triangle');
+      break;
+    case 'eject':
+      sample(1.17, 0.32, 0.74, 1.21);
+      sample(0.079, 0.25, 0.65, 1.19, 0.126);
+      break;
+    case 'wake':
+      air(400, 1310, 0.23, 0.032);
+      tone(243, 770, 0.22, 0.038);
       break;
     case 'tick':
       tone(1410, 810, 0.062, 0.037);
@@ -179,4 +220,39 @@ export function toggleSound() {
   try {
     localStorage.setItem('sound', sound.enabled ? 'on' : 'off');
   } catch {}
+}
+
+export function stopSlide() {
+  clearTimeout(quiet);
+  if (!friction || !context) return;
+  const now = context.currentTime;
+  friction.gain.gain.setTargetAtTime(0, now, 0.028);
+  friction.source.stop(now + 0.15);
+  friction = undefined;
+}
+
+export function slide(speed: number, pan: number) {
+  if (!sound.enabled || !speed) return;
+  const ctx = prepare();
+  if (!ctx || !objects || !master) return;
+  const now = ctx.currentTime;
+  if (!friction) {
+    const source = ctx.createBufferSource(),
+      gain = ctx.createGain(),
+      channel = ctx.createStereoPanner();
+    source.buffer = objects;
+    source.loop = true;
+    source.loopStart = 2.7;
+    source.loopEnd = 3.394;
+    gain.gain.value = 0;
+    source.connect(gain).connect(channel).connect(master);
+    source.start(now, 2.7);
+    friction = { source, gain, pan: channel };
+  }
+  const energy = Math.min(1, speed / 760);
+  friction.pan.pan.setTargetAtTime(pan, now, 0.03);
+  friction.gain.gain.setTargetAtTime(0.034 + 0.21 * energy, now, 0.02);
+  friction.source.playbackRate.setTargetAtTime(0.46 + 0.86 * energy, now, 0.03);
+  clearTimeout(quiet);
+  quiet = setTimeout(stopSlide, 85);
 }

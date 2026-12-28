@@ -38,6 +38,7 @@
 </script>
 
 <svelte:head>
+  <link rel="preload" href="/assets/station.webp" as="image" fetchpriority="high" />
   <title>Veerayuth Bussararungsee — Software Developer in Thailand</title>
   <meta
     name="description"

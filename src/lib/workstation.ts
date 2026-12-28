@@ -69,8 +69,7 @@ function shell() {
 
   box(0.179, -0.334, 0.425, 0.436, 0.082, 0.02, 0xc0b49f, 0.009);
   box(0.179, -0.337, 0.437, 0.406, 0.025, 0.008, 0x33302b, 0.004);
-  box(0.142, -0.338, 0.447, 0.289, 0.016, 0.075, 0x445a65, 0.006);
-  box(0.142, -0.328, 0.46, 0.184, 0.003, 0.035, 0xc7d0ce);
+
   box(0.344, -0.39, 0.431, 0.062, 0.029, 0.018, 0x7e796b, 0.006);
   box(0.344, -0.386, 0.442, 0.056, 0.024, 0.013, 0xf7edd7, 0.005);
   box(-0.357, -0.342, 0.426, 0.091, 0.09, 0.018, 0xa79580, 0.008);
@@ -168,7 +167,14 @@ function makeDuck() {
   return duck;
 }
 
-export type Orientation = { pitch: number; yaw: number; bounce: number; on: boolean; closeUp: boolean };
+export type Orientation = {
+  pitch: number;
+  yaw: number;
+  bounce: number;
+  on: boolean;
+  perched: boolean;
+  closeUp: boolean;
+};
 export type Pose = Omit<Orientation, 'closeUp'> & { x: number; y: number; sx: number; sy: number };
 
 export function createWorkstation(canvas: OffscreenCanvas) {
@@ -197,6 +203,7 @@ export function createWorkstation(canvas: OffscreenCanvas) {
   }
   function render(p: Pose) {
     model.rotation.set(p.pitch, p.yaw, 0, 'XYZ');
+    duck.visible = p.perched;
     duck.rotation.set(p.bounce * 0.52, 0.68 - p.yaw * 0.28, p.bounce * 0.24);
     duck.scale.set(1 - p.bounce * 0.23, 1 + p.bounce * 0.45, 1 - p.bounce * 0.23);
     rocker.rotation.x = p.on ? -0.23 : 0.26;

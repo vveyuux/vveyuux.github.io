@@ -1,10 +1,11 @@
 <script lang="ts">
   import Machine from './Machine.svelte';
   import Disks from './Disks.svelte';
-  import Peripherals from './Peripherals.svelte';
   import { onMount } from 'svelte';
 
+  import type { Disk } from './drive';
   let machine: Machine;
+  let mounted = $state<Disk | null>(null);
   let active = $state(false);
   let {
     copyEmail,
@@ -23,7 +24,7 @@
     <img src="/assets/duck.svg" width="32" height="32" alt="" />
     vveyuux
   </div>
-  <Machine bind:this={machine} bind:active />
+  <Machine bind:this={machine} bind:active bind:mounted />
   <div class="letter" inert={active}>
     <h1><span>Veerayuth</span> <span>Bussararungsee</span></h1>
     <p>Software developer in Thailand. <br />I build web and mobile apps.</p>
@@ -52,7 +53,6 @@
     </nav>
   </div>
   <div inert={active} class="on-desk">
-    <Disks open={(app, source) => machine.insert(app, source)} />
-    <Peripherals open={() => machine.open()} />
+    <Disks {mounted} open={(app, source) => machine.insert(app, source)} />
   </div>
 </section>

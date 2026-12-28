@@ -1,16 +1,35 @@
 <script module lang="ts">
-  export type App = 'About' | 'Projects' | 'Experience' | 'Arcade';
+  export type App = 'About' | 'Projects' | 'Experience' | 'Arcade' | 'Missing';
 </script>
 
 <script lang="ts">
   import { onMount } from 'svelte';
   import { projects, archive } from './projects';
   import { play, sound, toggleSound } from './sound.svelte';
+  import Icon from './Icon.svelte';
+  import PixelPortrait from './PixelPortrait.svelte';
   import Snake from './Snake.svelte';
 
-  let { app, close, active }: { app: App; close: () => void; active: boolean } = $props();
+  let {
+    app,
+    close,
+    active,
+    shutdown,
+  }: { app: App; close: () => void; active: boolean; shutdown: () => void } = $props();
+  const titles: Record<App, string> = {
+    About: 'About me',
+    Projects: 'Projects',
+    Experience: 'Work history',
+    Arcade: 'Pixel Snake',
+    Missing: 'Missing file',
+  };
   const icons: App[] = ['About', 'Projects', 'Experience', 'Arcade'];
   let doc = $state<HTMLDivElement>();
+  let menu = $state<'desk' | 'view' | null>(null);
+  let wallpaper = $state('Dither');
+  let first = $state(true);
+  let closed = $state(false);
+  let closeTimer: ReturnType<typeof setTimeout>;
   let current = $state<App | null>(null);
   let showArchive = $state(false);
   let selected = $state<number | null>(null);
@@ -24,6 +43,8 @@
   let drag: { x: number; y: number; minX: number; maxX: number; minY: number; maxY: number } | undefined;
 
   function show(name: App | null) {
+    menu = null;
+    closed = false;
     current = name;
     showArchive = false;
     selected = null;
@@ -31,11 +52,40 @@
     x = y = 0;
   }
 
+  function choose(name: App | null) {
+    first = false;
+    clearTimeout(closeTimer);
+    menu = null;
+    if (name === null && current && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      closed = true;
+      closeTimer = setTimeout(() => show(null), 160);
+    } else show(name);
+    play(name ? 'tap' : 'close');
+  }
+
+  function dismiss(e: PointerEvent) {
+    if (!(e.target instanceof Element) || !e.target.closest('.dropdown')) menu = null;
+  }
+  function setWallpaper(value: string) {
+    wallpaper = value;
+    menu = null;
+    play();
+    try {
+      localStorage.setItem('wallpaper', value);
+    } catch {}
+  }
+
   $effect(() => {
-    if (active) show(app);
+    if (active) {
+      first = true;
+      show(app);
+    }
   });
 
   onMount(() => {
+    try {
+      wallpaper = localStorage.getItem('wallpaper') || 'Dither';
+    } catch {}
     const format = new Intl.DateTimeFormat('en-US', {
       timeZone: 'Asia/Bangkok',
       hour: 'numeric',
@@ -49,6 +99,7 @@
     const observer = new ResizeObserver(() => (x = y = 0));
     observer.observe(desktop);
     return () => {
+      clearTimeout(closeTimer);
       clearInterval(timer);
       observer.disconnect();
     };
@@ -56,12 +107,10 @@
 
   $effect(() => {
     if (showArchive && selected === null)
-      doc
-        ?.querySelector('.more-projects')
-        ?.scrollIntoView({
-          block: 'nearest',
-          behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
-        });
+      doc?.querySelector('.more-projects')?.scrollIntoView({
+        block: 'nearest',
+        behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+      });
     else if (doc) doc.scrollTop = 0;
   });
 
@@ -86,73 +135,99 @@
   }
 </script>
 
-<div class="desktop">
+<svelte:window onpointerdown={dismiss} />
+<svelte:document
+  onkeydown={(e) => {
+    if (e.key === 'Escape' && menu) {
+      e.stopPropagation();
+      menu = null;
+    }
+  }}
+/>
+<div class={['desktop', { boot: first, away: !active }]} role="application" aria-label="Vee desktop">
   <div class="bar">
+    <button class="logo" aria-label="Show desktop" onclick={() => choose(null)}><Icon name="Duck" /></button>
+    <div class="dropdown">
+      <button
+        aria-expanded={menu === 'desk'}
+        onclick={() => {
+          menu = menu === 'desk' ? null : 'desk';
+          play();
+        }}
+      >
+        Desk
+      </button>
+      {#if menu === 'desk'}
+        <div class="menu">
+          {#each icons as name}
+            <button onclick={() => choose(name)}>{titles[name]}</button>
+          {/each}
+          <hr />
+          <button onclick={() => choose(null)}>Show desktop</button>
+          <button onclick={shutdown}>Shut down</button>
+        </div>
+      {/if}
+    </div>
+    <div class="dropdown">
+      <button
+        aria-expanded={menu === 'view'}
+        onclick={() => {
+          menu = menu === 'view' ? null : 'view';
+          play();
+        }}
+      >
+        View
+      </button>
+      {#if menu === 'view'}
+        <div class="menu">
+          <small>Wallpaper</small>
+          {#each ['Dither', 'Alpine', 'Graph paper'] as wall}
+            <button aria-pressed={wallpaper === wall} onclick={() => setWallpaper(wall)}>
+              {wall}
+              {wallpaper === wall ? '✓' : ''}
+            </button>
+          {/each}
+        </div>
+      {/if}
+    </div>
     <button
-      class="home"
-      aria-label="Show desktop"
-      onclick={() => {
-        show(null);
-        play();
-      }}
+      class="audio"
+      aria-label={sound.enabled ? 'Sound on' : 'Sound off'}
+      aria-pressed={sound.enabled}
+      onclick={toggleSound}
     >
-      <img src="/assets/mark.svg" alt="" width="23" /> <b>Vee OS</b>
-    </button>
-    <button class="audio" aria-pressed={sound.enabled} onclick={toggleSound}>
-      Sound {sound.enabled ? 'on' : 'off'}
+      <svg viewBox="0 0 24 24">
+        <path d="M3 9h4l6-5v16l-6-5H3z" />{#if sound.enabled}<path
+            d="M16 8q4 4 0 8m3-11q7 7 0 14"
+          />{:else}<path d="M16 10l5 5m0-5-5 5" />{/if}
+      </svg>
     </button>
     <time>{clock}</time>
-    <button class="exit" onclick={close}>↙ Zoom out</button>
+    <button class="exit" onclick={close}>
+      <svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7" /><path d="m16 16 6 6M6 10h8" /></svg>Zoom out
+    </button>
   </div>
   <div class="workspace" bind:this={desktop}>
-    <div class="sky"></div>
+    <div class={['sky', { alpine: wallpaper === 'Alpine', grid: wallpaper === 'Graph paper' }]}></div>
     <nav aria-label="Desktop">
-      {#each icons as name}
-        <button
-          class={['icon', { chosen: name === current }]}
-          onclick={() => {
-            show(name);
-            play('tap');
-          }}
-        >
-          <svg viewBox="0 0 32 30" aria-hidden="true">
-            {#if name === 'About'}
-              <path fill="#fff" d="M5 2h22v26H5z" />
-              <path fill="#83c7ca" d="M8 5h16v17H8z" />
-              <path fill="white" d="M10 22v-4h3v-2h6v2h3v4zm3-14h6v6h-6z" />
-            {:else if name === 'Projects'}
-              <path fill="#ffcd66" d="M2 5h11v3h16v17H2z" />
-              <path fill="#ffe299" d="M2 13h3v-2h26l-3 15H2z" />
-            {:else if name === 'Experience'}
-              <path fill="white" d="M6 2h14l6 6v20H6z" />
-              <path d="M20 2v7h6M10 13h12m-12 4h12m-12 4h8" />
-            {:else}
-              <path fill="#fff" d="M5 7h22v3h2v4h2v11h-6v-2h-3v-3H10v3H7v2H1V14h2v-4h2z" />
-              <path d="M9 11v8m-4-4h8" />
-              <path fill="#ed886d" d="M19 14h3v3h-3zm5-3h3v3h-3z" />
-            {/if}
-          </svg>
-          <span>{name}</span>
+      {#each icons as name, i}
+        <button class={['icon', { chosen: name === current }]} style:--order={i} onclick={() => choose(name)}>
+          <span class="glyph"><Icon {name} /></span>
+          <span class="label">{name}</span>
         </button>
       {/each}
     </nav>
     {#if current}
       {#key current}
+        <div class="trail" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
         <div
-          class={['window', { expanded }]}
+          class={['window', { expanded, closed }]}
           bind:this={frame}
           style:transform={'translate(' + x + 'px,' + y + 'px)'}
         >
           <div class="titlebar">
-            <button
-              class="square"
-              aria-label="Close window"
-              onclick={() => {
-                show(null);
-                play('close');
-              }}
-            >
-              ×
+            <button class="square" aria-label="Close window" onclick={() => choose(null)}>
+              <span>×</span>
             </button>
             <div
               class="drag"
@@ -160,10 +235,12 @@
               onpointerdown={grab}
               onpointermove={move}
               onlostpointercapture={() => (drag = undefined)}
+              ondblclick={() => {
+                expanded = !expanded;
+                x = y = 0;
+              }}
             >
-              <strong>
-                {current === 'About' ? 'About me' : current === 'Arcade' ? 'Pixel Snake' : current}
-              </strong>
+              <strong>{titles[current]}</strong>
             </div>
             <button
               class="square"
@@ -174,30 +251,39 @@
                 play();
               }}
             >
-              {expanded ? '❐' : '□'}
+              <span>{expanded ? '−' : '+'}</span>
             </button>
           </div>
           {#if current === 'Arcade'}
-            <Snake {active} />
+            <Snake active={active && !menu} />
           {:else}
             <div class="document" bind:this={doc} role="region" aria-label={current}>
               {#if current === 'About'}
                 <div class="bio">
-                  <img src="/assets/portrait.webp" width="320" height="320" alt="Veerayuth Bussararungsee" />
-                  <h2>Veerayuth Bussararungsee</h2>
+                  <PixelPortrait />
+                  <h2>Veerayuth<br />Bussararungsee</h2>
                   <small>Software Developer · Thailand</small>
                 </div>
-                <p>A scholarship got me into computer engineering. Solving logic problems kept me there.</p>
                 <p>
-                  I studied software development and AI at the University of the Thai Chamber of Commerce.
-                  Today I build apps for the web and mobile at Sirisoft.
+                  I build web and mobile apps at Sirisoft. Some of my favorite projects start with a small
+                  frustration, like splitting one electricity bill between two homes.
                 </p>
+                <p>I studied computer engineering at the University of the Thai Chamber of Commerce.</p>
                 <div class="actions">
                   <a href="/resume.pdf" target="_blank" rel="noopener">Résumé ↗</a><a
                     href="mailto:vbussararungsee.work@gmail.com"
                   >
                     Email me ↗
                   </a>
+                </div>
+              {:else if current === 'Missing'}
+                <div class="lost">
+                  <Icon name="Missing" />
+                  <h2>404</h2>
+                  <p>This address doesn’t match a file on my desktop.</p>
+                  <div class="actions">
+                    <a href="/">Go home</a><button onclick={() => choose('Projects')}>Open projects</button>
+                  </div>
                 </div>
               {:else if current === 'Projects'}
                 {#if selected === null}
@@ -287,53 +373,112 @@
 
 <style>
   .desktop {
+    --ink: #252c2b;
+    --paper: #f7faf7;
+    --rule: 1.5px solid var(--ink);
+    --shadow: 3px 3px 0 var(--ink);
+    --window: 7% 21% 8% 5%;
     height: 100%;
     display: grid;
     grid-template-rows: auto 1fr;
-    background: #96c6ca;
-    color: #18292b;
+    background: #d7e0de;
+    color: var(--ink);
     font:
-      600 clamp(13px, 1.77cqw, 18px)/1.4 DM,
+      600 clamp(14px, 1.7cqw, 18px)/1.36 DM,
       sans-serif;
-    --paper: #fbfaf1;
-    --edge: 2px solid #18292b;
+    letter-spacing: -0.01em;
+    cursor:
+      url(/assets/arrow.svg) 2 2,
+      auto;
   }
-  .desktop button,
-  .desktop a {
+  .desktop :is(button, a) {
     color: inherit;
+    cursor:
+      url(/assets/point.svg) 9 1,
+      pointer;
+    transition:
+      background 0.11s,
+      color 0.11s;
   }
-  .desktop button:focus-visible,
-  .desktop a:focus-visible,
-  .document:focus-visible {
-    outline: 2px solid #076179;
-    outline-offset: -3px;
+  .desktop :is(button, a):focus-visible {
+    outline: 2px solid #066e74;
+    outline-offset: -2px;
   }
   .bar {
     background: var(--paper);
     display: flex;
-    align-items: center;
-    border-bottom: var(--edge);
-    gap: 1.5cqw;
-    padding: 0 4%;
+    align-items: stretch;
+    gap: 0.25em;
+    border-bottom: var(--rule);
+    padding: 0 4.6%;
+    user-select: none;
+    z-index: 4;
   }
   .bar button {
+    padding: 0.36em 0.65em;
+    min-height: 36px;
     display: flex;
-    gap: 0.5em;
     align-items: center;
-    padding: 0.55em;
-    min-height: 40px;
+    justify-content: center;
+    gap: 0.4em;
+    font-weight: 580;
   }
-  .bar button:hover,
-  .square:hover,
-  .actions a:hover {
-    color: white;
-    background: #18292b;
+  .bar .logo {
+    width: 2.5em;
+    padding: 0.12em 0.36em;
   }
-  .bar button:hover img {
-    filter: invert(1);
+  .logo :global(svg) {
+    width: 1.7em;
+    height: 1.7em;
   }
-  .home {
-    margin-right: auto;
+  .bar .audio {
+    margin-left: auto;
+  }
+  .audio svg {
+    width: 1.2em;
+    height: 1.2em;
+  }
+  .bar button:is(:hover, [aria-expanded='true']),
+  .actions :is(a, button):hover,
+  .list button:hover,
+  .square:hover span {
+    color: var(--paper);
+    background: var(--ink);
+  }
+  time {
+    align-self: center;
+    font-variant-numeric: tabular-nums;
+    font-size: 0.92em;
+    margin-right: 0.5em;
+  }
+  .dropdown {
+    position: relative;
+    display: grid;
+  }
+  .menu {
+    position: absolute;
+    top: 100%;
+    left: 0;
+    min-width: 11em;
+    background: var(--paper);
+    border: var(--rule);
+    box-shadow: var(--shadow);
+    padding: 4px;
+    animation: show 0.16s var(--out);
+  }
+  .menu small {
+    font-size: 12px;
+    padding: 0.45em;
+    color: #566765;
+  }
+  .menu button {
+    width: 100%;
+    justify-content: flex-start;
+  }
+  hr {
+    border: 0;
+    border-top: 1px dotted;
+    margin: 3px;
   }
   .workspace {
     position: relative;
@@ -343,94 +488,144 @@
   .sky {
     position: absolute;
     inset: 0;
-    background: linear-gradient(#81c4cb, #d4eded);
     z-index: -1;
-    overflow: hidden;
+    background: repeating-conic-gradient(#899593 0 25%, #eef4ef 0 50%) 0 0/4px 4px;
   }
-  .sky::before,
-  .sky::after {
-    content: '';
-    position: absolute;
-    inset: 0;
+  .sky.grid {
+    background:
+      linear-gradient(#1c555438 1px, transparent 1px), linear-gradient(90deg, #1c555438 1px, transparent 1px),
+      #e1e7df;
+    background-size: 20px 20px;
   }
-  .sky::before {
-    background: url(/assets/clouds.svg) 0 16%/60% auto repeat-x;
-    animation: drift 75s linear infinite;
-  }
-  .sky::after {
-    background: url(/assets/hills.svg) center bottom/cover no-repeat;
-  }
-  @keyframes drift {
-    to {
-      background-position: 150% 16%;
-    }
+  .sky.alpine {
+    background:
+      url(/assets/hills.svg) bottom/cover no-repeat,
+      url(/assets/clouds.svg) center 12%/60% auto repeat-x,
+      linear-gradient(#90babc, #dbebea);
   }
   nav {
     position: absolute;
-    left: 2%;
-    top: 4%;
+    right: 1.5%;
+    top: 3%;
     bottom: 5%;
-    width: 17%;
+    width: 18%;
     display: flex;
     flex-direction: column;
     justify-content: space-evenly;
   }
   .icon {
     display: flex;
-    align-items: center;
     flex-direction: column;
-    gap: 4px;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
     min-height: 0;
     padding: 3px;
-    font:
-      600 clamp(12px, 1.65cqw, 16px) DM,
-      sans-serif;
+    min-width: 0;
+    font-size: clamp(13px, 1.62cqw, 17px);
   }
-  .icon svg {
-    flex-shrink: 1;
-    width: clamp(28px, 6cqw, 56px);
-    height: clamp(22px, 9cqh, 54px);
-    stroke-width: 1.5;
-    stroke-linejoin: miter;
-    stroke-linecap: square;
-    filter: drop-shadow(2px 2px 0 #20303750);
+  .boot .icon {
+    animation: show 0.24s var(--out) backwards;
+    animation-delay: calc(0.45s + var(--order) * 0.05s);
+  }
+  .glyph {
+    display: block;
+    width: min(6cqw, 8.8cqh, 57px);
+    aspect-ratio: 1;
+    filter: drop-shadow(1px 2px 0 #f7fcf9);
     transition: transform 0.24s var(--out);
   }
-  .icon:hover svg {
-    transform: translateY(-4px) rotate(-5deg);
-  }
-  .icon:active svg {
-    transform: scale(0.9);
-  }
-  .icon span {
-    padding: 1px 5px;
+  .icon span.label {
+    padding: 1px 6px;
     background: var(--paper);
   }
-  .chosen span,
-  .icon:hover span {
-    background: #18292b;
-    color: white;
+  .icon.chosen span.label,
+  .icon:hover span.label {
+    color: var(--paper);
+    background: var(--ink);
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .icon:hover .glyph {
+      transform: translateY(-3px) rotate(-5deg);
+    }
+  }
+  .window,
+  .trail {
+    position: absolute;
+    inset: var(--window);
+  }
+  .trail {
+    pointer-events: none;
+  }
+  .trail i {
+    position: absolute;
+    inset: 0;
+    border: 2px solid;
+    opacity: 0;
+    animation: ring 0.28s steps(6) both;
+  }
+  .boot .trail i {
+    animation-delay: 0.51s;
+  }
+  .trail i:nth-child(2) {
+    animation-delay: 0.045s;
+  }
+  .trail i:nth-child(3) {
+    animation-delay: 0.09s;
+  }
+  .trail i:nth-child(4) {
+    animation-delay: 0.135s;
+  }
+  .boot .trail i:nth-child(2) {
+    animation-delay: 0.55s;
+  }
+  .boot .trail i:nth-child(3) {
+    animation-delay: 0.59s;
+  }
+  .boot .trail i:nth-child(4) {
+    animation-delay: 0.63s;
+  }
+  @keyframes ring {
+    0% {
+      transform: scale(0.1);
+      opacity: 0.8;
+    }
+    100% {
+      transform: none;
+      opacity: 0;
+    }
   }
   .window {
-    position: absolute;
-    inset: 6% 6% 8% 21%;
     background: var(--paper);
-    border: var(--edge);
-    box-shadow: 4px 5px #18292b;
+    border: var(--rule);
+    box-shadow: var(--shadow);
     display: grid;
     grid-template-rows: auto minmax(0, 1fr);
-    animation: spawn 0.32s var(--out);
-    transition: inset 0.25s var(--out);
+    animation: spawn 0.23s 0.08s var(--out) backwards;
+  }
+  .boot .window {
+    animation-delay: 0.79s;
+  }
+  .window.closed,
+  .away .window {
+    animation: shrink 0.16s ease-out both;
+    pointer-events: none;
+  }
+  .window.expanded {
+    inset: 1.5% 2% 5%;
   }
   @keyframes spawn {
     from {
-      scale: 0.93;
+      scale: 0.92;
       opacity: 0;
-      translate: 0 10px;
+      translate: 0 5px;
     }
   }
-  .window.expanded {
-    inset: 1% 2% 4%;
+  @keyframes shrink {
+    to {
+      scale: 0.86;
+      opacity: 0;
+    }
   }
   .titlebar,
   .drag {
@@ -438,228 +633,300 @@
     align-items: center;
   }
   .titlebar {
-    border-bottom: var(--edge);
-    padding: 2px;
+    border-bottom: var(--rule);
     user-select: none;
   }
   .square {
-    font: bold 21px/1 monospace;
-    width: 36px;
-    height: 32px;
+    width: 2.3em;
+    height: 2.2em;
+    display: grid;
+    place-items: center;
+  }
+  .square span {
+    display: grid;
+    place-content: center;
+    width: 1.1em;
+    height: 1.1em;
+    background: var(--paper);
+    border: 1.5px solid var(--ink);
+    font: bold 1.05em/1 monospace;
   }
   .drag {
     flex: 1;
     justify-content: center;
     cursor: grab;
     touch-action: none;
-    background: repeating-linear-gradient(#172c2b 0 1px, transparent 1px 4px) center/100% 16px no-repeat;
+    background: repeating-linear-gradient(var(--ink) 0 1px, transparent 1px 3px) center/100% 16px no-repeat;
   }
   .drag:active {
     cursor: grabbing;
   }
   .drag strong {
     background: var(--paper);
-    padding: 3px 12px;
+    padding: 4px 13px;
+    font-weight: 650;
   }
   .document {
+    min-width: 0;
     overflow: auto;
     overscroll-behavior: contain;
-    padding: clamp(15px, 3.4cqw, 40px);
-    font-weight: 450;
-    scrollbar-color: #405859 #e7efea;
+    padding: clamp(18px, 3.2cqw, 43px);
+    font-weight: 430;
+    scrollbar-color: #576863 #e9f0ec;
+    scrollbar-width: thin;
   }
   .document > * {
-    animation: appear 0.3s var(--out);
+    animation: show 0.24s var(--out);
   }
-  @keyframes appear {
+  @keyframes show {
     from {
       opacity: 0;
-      transform: translateY(6px);
+      transform: translateY(5px);
     }
   }
   .document a,
-  .detail button {
+  .detail button,
+  .more {
     text-decoration: underline;
     text-underline-offset: 3px;
-    font-weight: 650;
+    font-weight: 600;
   }
   .document a:hover,
-  .detail button:hover {
-    color: #007186;
+  .detail button:hover,
+  .more:hover {
+    color: #03615b;
   }
   .bio {
     display: grid;
-    grid-template-columns: 25% 1fr;
+    grid-template-columns: 24% minmax(0, 1fr);
     align-items: end;
-    gap: 6px 5%;
-  }
-  .bio img {
-    width: 100%;
-    height: auto;
-    grid-row: span 2;
-    border: var(--edge);
-    box-shadow: 3px 3px;
-    filter: grayscale(1);
+    gap: 0.7em 5%;
   }
   .bio small {
     align-self: start;
   }
+  .bio h2 {
+    margin: 0;
+    font-size: clamp(20px, 3.65cqw, 44px);
+  }
   h2 {
-    font-size: clamp(20px, 3.5cqw, 38px);
-    font-weight: 650;
-    letter-spacing: -0.045em;
-    line-height: 1.08;
-    margin: 0.3em 0;
+    font-size: clamp(20px, 3cqw, 36px);
+    line-height: 1.03;
+    letter-spacing: -0.05em;
+    font-weight: 640;
+    margin: 0.32em 0;
   }
   p {
+    line-height: 1.47;
     margin: 1em 0;
-    line-height: 1.55;
   }
   small {
     display: block;
     font:
-      500 0.86em/1.5 ui-monospace,
+      500 0.85em/1.48 ui-monospace,
       monospace;
   }
   article + article {
-    margin-top: 1.5em;
+    margin-top: 1.55em;
+    padding-top: 1.55em;
     border-top: 1px dashed;
-    padding-top: 1.5em;
   }
   .actions {
     display: flex;
+    align-items: center;
     gap: 1em;
     flex-wrap: wrap;
   }
-  .actions a {
-    display: inline-flex;
-    padding: 0.42em 0.9em;
-    border: var(--edge);
-    box-shadow: 2px 2px #18292b;
+  .actions :is(a, button) {
+    padding: 0.4em 1.05em;
+    border: var(--rule);
+    border-radius: 6px;
     text-decoration: none;
+    font-weight: 600;
+    box-shadow: 1px 2px 0 var(--ink);
   }
   .list {
-    margin-bottom: 1.4em;
+    margin-bottom: 1.15em;
   }
-  .list button {
-    width: 100%;
+  .list button,
+  .more-projects a {
     display: grid;
-    grid-template-columns: 17% 1fr auto;
+    grid-template-columns: 16% 1fr auto;
+    width: 100%;
     gap: 4%;
     align-items: center;
     text-align: left;
-    font-weight: 650;
-    padding: 0.8em 0.2em;
-    border-bottom: 1px solid #18333340;
-  }
-  .list button:hover {
-    background: #d9ebea;
+    text-decoration: none;
+    font-weight: 640;
+    padding: 0.75em 0.4em;
+    border-bottom: 1px solid #1c2d2640;
   }
   .list img {
     width: 100%;
-    aspect-ratio: 1.25;
+    aspect-ratio: 1.36;
     object-fit: cover;
     object-position: top;
     border: 1px solid;
+    filter: grayscale(0.87);
   }
   .detail img {
-    display: block;
     width: 100%;
-    max-height: 48cqh;
+    max-height: 44cqh;
     object-fit: contain;
+    display: block;
     margin-top: 1.2em;
   }
-  @container (max-width: 580px) {
-    nav {
-      flex-direction: row;
-      width: 100%;
-      left: 0;
-      top: 2%;
-      bottom: auto;
-      height: 16%;
-    }
-    .icon {
-      font-size: clamp(10px, 3.2cqw, 14px);
-      justify-content: center;
-      gap: 1px;
-    }
-    .icon svg {
-      height: min(7cqh, 9cqw);
-    }
-    .icon span {
-      padding: 1px 3px;
-    }
-    .window {
-      inset: 20% 4% 6%;
-    }
-    .document {
-      font-size: 15px;
+  .detail h2 {
+    margin-top: 0.8em;
+  }
+  .more-projects a {
+    grid-template-columns: auto auto;
+    justify-content: space-between;
+  }
+  .lost {
+    text-align: center;
+    display: flex;
+    align-items: center;
+    flex-direction: column;
+    justify-content: center;
+    min-height: 100%;
+  }
+  .lost :global(svg) {
+    width: 64px;
+    height: 64px;
+  }
+  .lost h2 {
+    font: 750 8cqw/1 monospace;
+    margin-bottom: 0;
+  }
+  @container (max-width: 620px) {
+    .desktop {
+      --window: 17% 4% 5%;
+      font-size: 14px;
     }
     .bar {
       gap: 0;
-      padding-inline: 3%;
+      padding: 0 3%;
+    }
+    .bar button {
+      padding: 0.4em 0.5em;
     }
     .bar time {
       display: none;
     }
-    .home img {
-      width: 18px;
+    .bar .logo {
+      width: 2.1em;
+    }
+    .bar .exit {
+      padding-right: 0.3em;
+    }
+    .menu {
+      min-width: 10em;
+    }
+    nav {
+      flex-direction: row;
+      width: 100%;
+      left: 0;
+      top: 1%;
+      bottom: auto;
+      height: 15%;
+    }
+    .icon {
+      font-size: clamp(11px, 3.2cqw, 15px);
+      gap: 2px;
+    }
+    .icon span.label {
+      padding-inline: 3px;
+    }
+    .glyph {
+      width: min(8cqh, 9cqw);
+    }
+    .square {
+      width: 38px;
+      height: 37px;
+    }
+    .document {
+      padding: clamp(14px, 4.4cqw, 25px);
+      font-size: 15px;
     }
     .bio {
-      grid-template-columns: 1fr;
+      grid-template-columns: 26% 1fr;
+      gap: 10px;
     }
-    .bio img {
-      width: 66px;
+    .bio h2 {
+      font-size: clamp(18px, 5.7cqw, 27px);
     }
-    .list button {
+    .bio small {
+      font-size: clamp(10px, 3.1cqw, 14px);
+    }
+    .actions {
+      gap: 0.8em;
+    }
+    .actions :is(a, button) {
+      padding: 0.45em 0.75em;
+    }
+    .list button,
+    .more-projects a {
       grid-template-columns: 1fr auto;
     }
     .list img {
       display: none;
     }
-    .square {
-      height: 36px;
+    .lost .actions {
+      justify-content: center;
+    }
+    .more-projects a {
+      grid-template-columns: 1fr;
     }
   }
-  @container (max-height: 320px) {
+  @container (max-width:340px) {
+    .bar {
+      font-size: 13px;
+    }
     .bar button {
-      min-height: 26px;
-      padding-block: 3px;
+      padding-inline: 0.4em;
+    }
+    .bio {
+      grid-template-columns: 1fr;
+    }
+    .bio :global(div) {
+      width: 58px;
+    }
+    .actions {
+      font-size: 14px;
+    }
+  }
+  @container (max-height:340px) {
+    .desktop {
+      --window: 17% 4% 5%;
+    }
+    .bar button {
+      min-height: 28px;
+      padding-block: 2px;
     }
     .square {
-      height: 24px;
+      height: 26px;
+    }
+    nav {
+      flex-direction: row;
+      width: 100%;
+      left: 0;
+      top: 1%;
+      bottom: auto;
+      height: 15%;
     }
     .icon {
       flex-direction: row;
-      gap: 0;
+      font-size: 13px;
     }
-    .icon svg {
+    .icon .glyph {
       display: none;
     }
-    .window {
-      bottom: 5%;
+    .bio {
+      grid-template-columns: 15% 1fr;
     }
-  }
-  @container (max-width: 580px) and (min-height: 450px) {
-    .window {
-      inset: 17% 4% 5%;
+    .bio h2 {
+      font-size: 18px;
     }
-    nav {
-      height: 13%;
-    }
-  }
-  .more {
-    font-weight: 600;
-    text-decoration: underline;
-    text-underline-offset: 3px;
-  }
-  .more-projects a {
-    display: block;
-    padding: 0.75em 0;
-    border-bottom: 1px solid #18333340;
-    text-decoration: none;
-  }
-  .more-projects {
-    animation: appear 0.25s var(--out);
   }
 </style>

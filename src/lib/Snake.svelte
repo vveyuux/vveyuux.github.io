@@ -9,10 +9,13 @@
   let body = $state([134, 133, 132, 131]);
   let food = $state(139);
   let mode = $state<'Start' | 'Pause' | 'Resume' | 'Retry' | 'Won'>('Start');
-  let direction = 1;
+  let direction = $state(1);
   let next = 1;
   let best = $state(0);
   const score = $derived(body.length - 4);
+  const status = $derived(
+    mode === 'Retry' ? 'Game over' : mode === 'Won' ? 'You won!' : mode === 'Resume' ? 'Paused' : '',
+  );
 
   function toggle() {
     if (mode === 'Retry' || mode === 'Won') {
@@ -71,7 +74,7 @@
     food = free[Math.floor(Math.random() * free.length)];
   }
   function key(e: KeyboardEvent) {
-    if (!active) return;
+    if (!active || e.metaKey || e.ctrlKey || e.altKey) return;
     const index = keys.indexOf(e.key);
     if (index !== -1) {
       e.preventDefault();
@@ -109,20 +112,50 @@
     aria-label="Snake game board"
     role="img"
   >
+    <defs>
+      <pattern id="field" width="1" height="1" patternUnits="userSpaceOnUse">
+        <rect x=".42" y=".42" width=".16" height=".16" fill="#507979" opacity=".25" />
+      </pattern>
+    </defs>
+    <rect width="16" height="16" fill="url(#field)" />
     {#each body as block, i}
       <rect
         x={(block % size) + 0.04}
         y={Math.floor(block / size) + 0.04}
         width=".92"
         height=".92"
-        fill={i === 0 ? '#122c2a' : '#38716a'}
+        fill={i === 0 ? '#122c2a' : i % 2 ? '#326652' : '#428463'}
       />
     {/each}
-    <circle cx={(food % size) + 0.5} cy={Math.floor(food / size) + 0.5} r=".45" fill="#b63328" />
+    <g
+      transform={'translate(' +
+        ((body[0] % size) + 0.5) +
+        ' ' +
+        (Math.floor(body[0] / size) + 0.5) +
+        ') rotate(' +
+        (direction === 1 ? 0 : direction === -1 ? 180 : direction === size ? 90 : -90) +
+        ')'}
+    >
+      <path d="M0 -.32h.22v.19H0zm0 .45h.22v.19H0z" fill="#fbfce1" />
+    </g>
+    {#if mode !== 'Won'}
+      <g transform={'translate(' + (food % size) + ' ' + Math.floor(food / size) + ')'}>
+        <path fill="#b63720" d="M.2 .18h.6v.14h.15v.44H.8v.17H.2V.76H.05V.32H.2z" />
+        <path fill="#16502e" d="M.43 .22V0h.36v.12H.6v.1z" />
+        <path fill="#ffbe89" d="M.22 .35H.4v.15H.22z" />
+      </g>
+    {/if}
+    {#if status}
+      <rect y="5.8" width="16" height="2.4" fill="#153a2e" />
+      <text x="8" y="7.42" text-anchor="middle" fill="#e4f9d5">{status}</text>
+    {/if}
   </svg>
   <div class="controls">
-    <div class="score">Score {score}<br />Best {best}</div>
-    <button class="start" onclick={toggle}>{mode}</button>
+    <div class="score" aria-live="polite">
+      <span class="sr-only">{status}</span>
+      {#key score}<span>Score {score}</span>{/key}<br />Best {best}
+    </div>
+    <button class="start" onclick={toggle}>{mode === 'Won' ? 'Replay' : mode}</button>
     <div class="pad">
       {#each keys as key, i}
         <button aria-label={key} onclick={() => turn(i)}>{['←', '↑', '↓', '→'][i]}</button>
@@ -143,11 +176,27 @@
   .board {
     touch-action: none;
     background: #d5e6ce;
+    box-shadow:
+      inset 0 2px 6px #203d2636,
+      2px 2px;
     border: 2px solid;
     stroke: none;
     width: min(54cqw, 88cqh);
     height: auto;
     flex: none;
+  }
+  .board text {
+    font: bold 1.35px monospace;
+  }
+  .score span:last-child {
+    display: inline-block;
+    animation: pop 0.2s var(--out);
+  }
+  @keyframes pop {
+    from {
+      color: #b63720;
+      transform: scale(1.18);
+    }
   }
   .controls {
     display: grid;
@@ -165,6 +214,12 @@
   }
   .start {
     min-width: 6em;
+    color: #fff;
+    background: var(--ink);
+    box-shadow:
+      inset 0 0 0 2px var(--paper),
+      2px 2px var(--ink);
+    border-color: var(--ink);
   }
   button:active {
     transform: translate(2px, 2px);

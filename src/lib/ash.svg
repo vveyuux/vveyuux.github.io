@@ -1,0 +1,8 @@
+<svg viewBox="0 0 720 192" preserveAspectRatio="none" width="720" height="192" xmlns="http://www.w3.org/2000/svg">
+  <filter id="wood">
+    <feTurbulence type="fractalNoise" baseFrequency=".006 .53" numOctaves="4" stitchTiles="stitch"/>
+    <feColorMatrix type="saturate" values="0"/>
+    <feComponentTransfer><feFuncR type="linear" slope="2.1" intercept="-.56"/><feFuncG type="linear" slope="2.1" intercept="-.56"/><feFuncB type="linear" slope="2.1" intercept="-.56"/><feFuncA type="linear" slope="0" intercept="1"/></feComponentTransfer>
+  </filter>
+  <path fill="#887" filter="url(#wood)" d="M0 0h720v192H0z"/>
+</svg>

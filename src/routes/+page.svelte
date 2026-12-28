@@ -30,7 +30,7 @@
       await navigator.clipboard.writeText('vbussararungsee.work@gmail.com');
       copyLabel = 'Copied!';
     } catch {
-      copyLabel = 'Select the address to copy';
+      canCopy = false;
     }
     clearTimeout(timer);
     timer = setTimeout(() => (copyLabel = 'Copy email'), 2500);

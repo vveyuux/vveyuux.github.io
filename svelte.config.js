@@ -2,8 +2,7 @@ import adapter from '@sveltejs/adapter-static';
 
 export default {
   kit: {
-    output: { bundleStrategy: 'single' },
-    inlineStyleThreshold: 20000,
+    inlineStyleThreshold: 30000,
     paths: { relative: false },
     adapter: adapter(),
   },

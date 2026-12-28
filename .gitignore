@@ -1,0 +1,9 @@
+AGENTS.md
+.codex/
+_docs/
+.DS_Store
+node_modules/
+.playwright-mcp/
+.svelte-kit/
+build/
+.env*

@@ -1,0 +1,25 @@
+<script lang="ts">
+  import { archive } from '$lib/projects';
+</script>
+
+<svelte:head>
+  <title>Projects — Veerayuth Bussararungsee</title>
+  <meta
+    name="description"
+    content="A collection of Veerayuth’s software projects in web development, machine learning and games, with links to source code."
+  />
+  <link rel="canonical" href="https://vveyuux.github.io/project/" />
+</svelte:head>
+
+<main id="main" class="content archive">
+  <a href="/#projects">← Back home</a>
+  <h1>All projects</h1>
+  {#each archive as project}
+    <a class="row" href={project.repo ? 'https://github.com/' + project.repo : '/assets/medicine.png'}>
+      <span>{project.year}</span>
+      <strong>{project.title}</strong>
+      <span>{project.stack}</span>
+      <svg><use href="#external" /></svg>
+    </a>
+  {/each}
+</main>

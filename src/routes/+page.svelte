@@ -1,5 +1,6 @@
 <script lang="ts">
   import Hero from '$lib/Hero.svelte';
+  import PageMeta from '$lib/PageMeta.svelte';
   import { projects } from '$lib/projects';
   import { onMount } from 'svelte';
 
@@ -40,24 +41,15 @@
 <svelte:head>
   <link rel="preload" href="/assets/fonts/plex.woff2" as="font" type="font/woff2" crossorigin="anonymous" />
   <link rel="preload" href="/assets/case.webp" as="image" fetchpriority="high" />
-  <title>Veerayuth Bussararungsee</title>
-  <meta
-    name="description"
-    content="Explore Veerayuth Bussararungsee’s web and mobile projects, from a shared electricity bill calculator to a chatbot that detects emotion. Based in Thailand."
-  />
-  <link rel="canonical" href="https://vveyuux.github.io/" />
-  <meta property="og:title" content="Veerayuth Bussararungsee" />
-  <meta
-    property="og:description"
-    content="Web and mobile development, projects and experience in Thailand."
-  />
-  <meta property="og:type" content="website" />
-  <meta property="og:url" content="https://vveyuux.github.io/" />
-  <meta property="og:image" content="https://vveyuux.github.io/website-thumbnail.png" />
-  <meta property="og:image:alt" content="Veerayuth’s interactive desktop" />
-  <meta name="twitter:card" content="summary_large_image" />
   {@html `<script type="application/ld+json">${JSON.stringify(profile)}</script>`}
 </svelte:head>
+
+<PageMeta
+  title={profile.mainEntity.name}
+  url={profile.url}
+  description="Explore Veerayuth Bussararungsee’s web and mobile projects, from a shared electricity bill calculator to a chatbot that detects emotion. Based in Thailand."
+  socialDescription="Web and mobile development, projects and experience in Thailand."
+/>
 
 <main id="main">
   <Hero {copyEmail} {copyLabel} {canCopy} />

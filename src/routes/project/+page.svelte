@@ -1,15 +1,13 @@
 <script lang="ts">
+  import PageMeta from '$lib/PageMeta.svelte';
   import { archive } from '$lib/projects';
 </script>
 
-<svelte:head>
-  <title>Projects — Veerayuth Bussararungsee</title>
-  <meta
-    name="description"
-    content="A collection of Veerayuth’s software projects in web development, machine learning and games, with links to source code."
-  />
-  <link rel="canonical" href="https://vveyuux.github.io/project/" />
-</svelte:head>
+<PageMeta
+  title="Projects — Veerayuth Bussararungsee"
+  url="https://vveyuux.github.io/project/"
+  description="A collection of Veerayuth’s software projects in web development, machine learning and games, with links to source code."
+/>
 
 <main id="main" class="content archive">
   <a href="/">← Back home</a>

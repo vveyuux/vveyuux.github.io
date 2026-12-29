@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Disk } from './drive';
-  import { projects } from './projects';
+  import { experience } from './experience';
+  import { archive, featured } from './projects';
   import Lake from './Lake.svelte';
   import Icon from './Icon.svelte';
   import { clamp } from './camera';
@@ -100,12 +101,14 @@
         {:else}
           <div class="headline"><Icon name={mounted} />{mounted === 'Arcade' ? 'Pixel Snake' : mounted}</div>
           {#if mounted === 'Projects'}
-            {#each projects as project}
+            {#each featured as project}
               <div class="row">▸ {project.title}</div>
             {/each}
+            <div class="row">+ {archive.length - featured.length} more</div>
           {:else if mounted === 'Experience'}
-            <div class="row">Sirisoft / Developer</div>
-            <div class="row">SCB TechX / Intern</div>
+            {#each experience as job}
+              <div class="row">▸ {job.shortName}</div>
+            {/each}
           {:else}
             <svg class="snake" viewBox="0 0 100 22">
               <path d="M1 18H24V5H45V17H70V8H82" stroke-width="6" stroke-linecap="square" /><rect

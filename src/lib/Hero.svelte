@@ -3,6 +3,7 @@
   import Arrival from './Arrival.svelte';
   import Machine from './Machine.svelte';
   import Disks from './Disks.svelte';
+  import { linkedIn } from './experience';
   import { onMount } from 'svelte';
 
   import type { Disk } from './drive';
@@ -27,9 +28,11 @@
     try {
       linked = localStorage.getItem('desk-keys') !== 'off';
     } catch {}
-    if (location.hash === '#projects') {
-      const projects = document.querySelector<HTMLElement>('.inline[data-disk="Projects"]');
-      if (projects) machine.insert('Projects', projects, true);
+    const disk =
+      location.hash === '#projects' ? 'Projects' : location.hash === '#experience' ? 'Experience' : null;
+    if (disk) {
+      const source = document.querySelector<HTMLElement>(`.inline[data-disk="${disk}"]`);
+      if (source) machine.insert(disk, source, true);
     }
   });
 </script>
@@ -48,10 +51,10 @@
   </Machine>
   <div class="letter" inert={active}>
     <h1><span>Veerayuth</span> <span>Bussararungsee</span></h1>
-    <p>Software developer in Thailand. <br />I build web and mobile apps.</p>
+    <p>Software engineer in Thailand. <br />I build web and mobile apps.</p>
     <nav class="socials" aria-label="Contact">
       <a href="https://github.com/vveyuux">GitHub<svg aria-hidden="true"><use href="#external" /></svg></a>
-      <a href="https://linkedin.com/in/veerayuth-bussararungsee">
+      <a href={linkedIn}>
         LinkedIn<svg aria-hidden="true"><use href="#external" /></svg>
       </a>
       <a href="/resume.pdf" target="_blank" rel="noopener">

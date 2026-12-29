@@ -1,7 +1,8 @@
 <script lang="ts">
   import Hero from '$lib/Hero.svelte';
   import PageMeta from '$lib/PageMeta.svelte';
-  import { projects } from '$lib/projects';
+  import { currentRole, experience, linkedIn } from '$lib/experience';
+  import { archive } from '$lib/projects';
   import { onMount } from 'svelte';
 
   const profile = {
@@ -12,10 +13,11 @@
       '@type': 'Person',
       name: 'Veerayuth Bussararungsee',
       alternateName: 'vveyuux',
-      jobTitle: 'Software Developer',
+      jobTitle: currentRole.title,
+      worksFor: { '@type': 'Organization', name: currentRole.company },
       image: 'https://vveyuux.github.io/assets/veerayuth.jpg',
       url: 'https://vveyuux.github.io/',
-      sameAs: ['https://github.com/vveyuux', 'https://linkedin.com/in/veerayuth-bussararungsee'],
+      sameAs: ['https://github.com/vveyuux', linkedIn],
     },
   };
   let copyLabel = $state('Copy email');
@@ -54,8 +56,8 @@
 <PageMeta
   title={profile.mainEntity.name}
   url={profile.url}
-  description="Explore Veerayuth Bussararungsee’s web and mobile projects, from a shared electricity bill calculator to a chatbot that detects emotion. Based in Thailand."
-  socialDescription="Web and mobile development, projects and experience in Thailand."
+  description="Veerayuth Bussararungsee is a software engineer in Thailand. Explore his work history and projects, including PushAs, a desktop app for managing Git accounts."
+  socialDescription="Software engineer in Thailand. Explore my work history, PushAs and other projects."
 />
 
 <main id="main">
@@ -63,19 +65,24 @@
 
   <div class="fallback" id="projects">
     <h2>Projects</h2>
-    {#each projects as project}
+    {#each archive as project}
       <details>
         <summary>{project.title}</summary>
+        <small>{project.year} / {project.stack}</small>
         <p>{project.description}</p>
+        {#if project.releases}<a href={project.releases}>Download {project.title}</a>{/if}
         {#if project.repo}<a href={'https://github.com/' + project.repo}>View source</a>{/if}
       </details>
     {/each}
     <a href="/project/">All projects</a>
-    <h2>Experience</h2>
-    <p>
-      Software Developer at Sirisoft since September 2024. Previously a software engineering intern at SCB
-      TechX from July 2023 to January 2024.
-    </p>
+    <h2 id="experience">Experience</h2>
+    {#each experience as job}
+      <article>
+        <h3>{job.title} at {job.company}</h3>
+        <small>{job.period} / Bangkok / {job.mode}</small>
+        <p>{job.description}</p>
+      </article>
+    {/each}
     <h2>About</h2>
     <p>
       Veerayuth Bussararungsee, Computer Engineering graduate from the University of the Thai Chamber of

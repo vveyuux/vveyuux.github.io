@@ -3,8 +3,9 @@
 </script>
 
 <script lang="ts">
-  import { onMount } from 'svelte';
-  import { projects, archive } from './projects';
+  import { onMount, tick } from 'svelte';
+  import { archive, featured } from './projects';
+  import { currentRole, experience, linkedIn } from './experience';
   import { play, sound, toggleSound } from './sound.svelte';
   import Icon from './Icon.svelte';
   import PixelPortrait from './PixelPortrait.svelte';
@@ -33,7 +34,8 @@
   let current = $state<App | null>(null);
   let showArchive = $state(false);
   let selected = $state<number | null>(null);
-  let project = $derived(projects[selected ?? 0]);
+  let project = $derived(selected === null ? null : archive[selected]);
+  let listScroll = 0;
   let expanded = $state(false);
   let clock = $state('');
   let x = $state(0);
@@ -104,14 +106,32 @@
     };
   });
 
-  $effect(() => {
-    if (showArchive && selected === null)
-      doc?.querySelector('.more-projects')?.scrollIntoView({
-        block: 'nearest',
-        behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
-      });
-    else if (doc) doc.scrollTop = 0;
-  });
+  async function revealProjects() {
+    showArchive = true;
+    play();
+    await tick();
+    const firstExtra = doc?.querySelector<HTMLButtonElement>('.extra');
+    firstExtra?.focus({ preventScroll: true });
+    firstExtra?.scrollIntoView({
+      block: 'start',
+      behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+    });
+  }
+
+  async function selectProject(index: number | null) {
+    const previous = selected;
+    if (index !== null) listScroll = doc?.scrollTop ?? 0;
+    selected = index;
+    play();
+    await tick();
+    if (!doc) return;
+    doc.scrollTop = index === null ? listScroll : 0;
+    const target =
+      index === null
+        ? doc.querySelectorAll<HTMLButtonElement>('.list button')[previous ?? 0]
+        : doc.querySelector<HTMLButtonElement>('.detail button');
+    target?.focus({ preventScroll: true });
+  }
 
   function grab(e: PointerEvent) {
     if (!frame || expanded || !(e.currentTarget instanceof HTMLElement)) return;
@@ -261,11 +281,11 @@
                 <div class="bio">
                   <PixelPortrait />
                   <h2>Veerayuth<br />Bussararungsee</h2>
-                  <small>Software Developer / Thailand</small>
+                  <small>{currentRole.title} / Thailand</small>
                 </div>
                 <p>
-                  I build web and mobile apps at Sirisoft. Some of my favorite projects start with a small
-                  frustration, like splitting one electricity bill between two homes.
+                  I work at {currentRole.shortName} in Bangkok. Outside work, I build tools for everyday problems,
+                  like keeping my Git accounts separate or splitting one electricity bill between two homes.
                 </p>
                 <p>I studied computer engineering at the University of the Thai Chamber of Commerce.</p>
                 <div class="actions">
@@ -285,80 +305,63 @@
                   </div>
                 </div>
               {:else if current === 'Projects'}
-                {#if selected === null}
+                {#if project}
+                  <div class="detail">
+                    <button onclick={() => selectProject(null)}>← Projects</button>
+                    <h2>{project.title}</h2>
+                    <small>{project.year} / {project.stack}</small>
+                    <p>{project.description}</p>
+                    {#if project.repo}
+                      <div class="sources">
+                        {#if project.releases}
+                          <a href={project.releases} target="_blank" rel="noopener">
+                            Download {project.title} ↗
+                          </a>
+                        {/if}
+                        <a href={'https://github.com/' + project.repo} target="_blank" rel="noopener">
+                          View source ↗
+                        </a>
+                      </div>
+                    {/if}
+                    {#if project.image}
+                      <img draggable="false" src={project.image.src} alt={project.image.alt} />
+                    {/if}
+                  </div>
+                {:else}
                   <div class="list">
-                    {#each projects as item, i}
-                      <button
-                        onclick={() => {
-                          selected = i;
-                          play();
-                        }}
-                      >
-                        <img draggable="false" src={'/assets/' + item.id + '.png'} alt="" />
-                        <span>{item.title}<small>{item.stack}</small></span>›
+                    {#each showArchive ? archive : featured as item, i}
+                      <button class={{ extra: i >= featured.length }} onclick={() => selectProject(i)}>
+                        {#if i < featured.length && item.image}
+                          <img draggable="false" src={item.image.src} alt="" />
+                        {:else}
+                          <small class="year">{item.year}</small>
+                        {/if}
+                        <span>{item.title}<small>{item.stack}</small></span><span aria-hidden="true">›</span>
                       </button>
                     {/each}
                   </div>
-                  {#if showArchive}
-                    <div class="more-projects">
-                      {#each archive.filter((item) => !('id' in item)) as entry}
-                        <a target="_blank" rel="noopener" href={'https://github.com/' + entry.repo}>
-                          {entry.title} ↗<small>{entry.stack}</small>
-                        </a>
-                      {/each}
-                    </div>
+                  {#if !showArchive && archive.length > featured.length}
+                    <button class="more" onclick={revealProjects}>
+                      Show {archive.length - featured.length} more projects ↓
+                    </button>
                   {:else}
-                    <button
-                      class="more"
-                      onclick={() => {
-                        showArchive = true;
-                        play();
-                      }}
-                    >
-                      Show 3 more projects ↓
-                    </button>
+                    <a href="/project/">Open project archive ↗</a>
                   {/if}
-                {:else}
-                  <div class="detail">
-                    <button
-                      onclick={() => {
-                        selected = null;
-                        play();
-                      }}
-                    >
-                      ← Projects
-                    </button>
-                    <h2>{project.title}</h2>
-                    <p>{project.description}</p>
-                    {#if project.repo}<a
-                        href={'https://github.com/' + project.repo}
-                        target="_blank"
-                        rel="noopener"
-                      >
-                        View source ↗
-                      </a>{/if}
-                    <img draggable="false" src={'/assets/' + project.id + '.png'} alt={project.image} />
-                  </div>
                 {/if}
               {:else}
-                <article>
-                  <small>Sep 2024 – Present</small>
-                  <h2>Software Developer</h2>
-                  <a href="https://www.sirisoft.co.th/" target="_blank" rel="noopener">Sirisoft ↗</a>
-                  <p>
-                    I build web and mobile apps with AngularJS and Flutter for clients including the Rubber
-                    Authority of Thailand. I test how they work across browsers and devices.
-                  </p>
-                </article>
-                <article>
-                  <small>Jul 2023 – Jan 2024</small>
-                  <h2>Engineering Intern</h2>
-                  <a href="https://scbtechx.io/th/home/" target="_blank" rel="noopener">SCB TechX ↗</a>
-                  <p>
-                    I helped build two internal tools where employees log hours and request overtime. I worked
-                    on React dashboards and the backend logic managers use to review requests.
-                  </p>
-                </article>
+                {#each experience as job}
+                  <article>
+                    <small>{job.period} / <span>Bangkok / {job.mode}</span></small>
+                    <h2>{job.title}</h2>
+                    {#if job.url}
+                      <a href={job.url} target="_blank" rel="noopener">{job.company} ↗</a>
+                    {:else}
+                      <strong>{job.company}</strong>
+                    {/if}
+                    <p>{job.description}</p>
+                  </article>
+                {/each}
+                <a href={linkedIn} target="_blank" rel="noopener">View on LinkedIn ↗</a>
               {/if}
             </div>
           {/if}
@@ -732,7 +735,11 @@
     padding-top: 1.55em;
     border-top: 1px dashed;
   }
-  .actions {
+  article small span {
+    white-space: nowrap;
+  }
+  .actions,
+  .sources {
     display: flex;
     align-items: center;
     gap: 1em;
@@ -749,8 +756,7 @@
   .list {
     margin-bottom: 1.15em;
   }
-  .list button,
-  .more-projects a {
+  .list button {
     display: grid;
     grid-template-columns: 16% 1fr auto;
     width: 100%;
@@ -780,9 +786,9 @@
   .detail h2 {
     margin-top: 0.8em;
   }
-  .more-projects a {
-    grid-template-columns: auto auto;
-    justify-content: space-between;
+  .list .year {
+    text-align: center;
+    font-variant-numeric: tabular-nums;
   }
   .lost {
     text-align: center;
@@ -871,18 +877,15 @@
     .actions :is(a, button) {
       padding: 0.45em 0.75em;
     }
-    .list button,
-    .more-projects a {
+    .list button {
       grid-template-columns: 1fr auto;
     }
-    .list img {
+    .list img,
+    .list .year {
       display: none;
     }
     .lost .actions {
       justify-content: center;
-    }
-    .more-projects a {
-      grid-template-columns: 1fr;
     }
   }
   @container (max-width:340px) {

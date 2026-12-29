@@ -487,6 +487,12 @@ body:has(.scene.active) .sound {
 .fallback summary {
   margin-block: 16px;
 }
+.fallback summary {
+  cursor: pointer;
+}
+.fallback details a + a {
+  margin-left: 1em;
+}
 .fallback a,
 .archive > a:first-child,
 main.missing > a {
@@ -498,27 +504,37 @@ main.missing > a {
   font-size: 40px;
   margin: 32px 0;
 }
-.row {
+.archive .row {
   display: grid;
-  grid-template-columns: 50px 1fr auto;
-  align-items: center;
+  grid-template-columns: 3em minmax(0, 1fr) 1em;
+  align-items: baseline;
   gap: 0 16px;
-  padding: 20px 0;
+  padding: 24px 0;
   border-block-start: 1px dashed #bdbdbb;
 }
-.row :first-child {
-  grid-row: span 2;
+.archive .row strong {
+  font-size: 1.2em;
 }
-.row :nth-child(3) {
-  grid-area: 2/2;
+.archive .row p {
+  margin-top: 0.55em;
+  color: #36443f;
 }
-.row span {
+.archive .row span {
+  display: block;
   color: #636461;
   font-size: 14px;
 }
-a.row:hover {
+.archive a.row:hover {
   transform: translateX(5px);
   color: #176263;
+}
+@media (max-width: 560px) {
+  .archive .row {
+    grid-template-columns: 1fr auto;
+  }
+  .archive .row div {
+    grid-area: 2 / 1 / auto / -1;
+  }
 }
 main.missing {
   min-height: 100svh;

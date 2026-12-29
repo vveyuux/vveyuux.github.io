@@ -6,7 +6,7 @@
 <PageMeta
   title="Projects — Veerayuth Bussararungsee"
   url="https://vveyuux.github.io/project/"
-  description="A collection of Veerayuth’s software projects in web development, machine learning and games, with links to source code."
+  description="Browse Veerayuth’s projects, from PushAs and web apps to machine learning, infrastructure and games, with links to source code."
 />
 
 <main id="main" class="content archive">
@@ -16,12 +16,16 @@
     <svelte:element
       this={project.repo ? 'a' : 'div'}
       class="row"
+      aria-label={project.repo ? project.title + ' on GitHub' : undefined}
       href={project.repo ? 'https://github.com/' + project.repo : undefined}
     >
       <span>{project.year}</span>
-      <strong>{project.title}</strong>
-      <span>{project.stack}</span>
-      {#if project.repo}<svg><use href="#external" /></svg>{/if}
+      <div>
+        <strong>{project.title}</strong>
+        <span>{project.stack}</span>
+        <p>{project.description}</p>
+      </div>
+      {#if project.repo}<svg aria-hidden="true"><use href="#external" /></svg>{/if}
     </svelte:element>
   {/each}
 </main>

@@ -38,14 +38,15 @@
 </script>
 
 <svelte:head>
+  <link rel="preload" href="/assets/fonts/plex.woff2" as="font" type="font/woff2" crossorigin="anonymous" />
   <link rel="preload" href="/assets/case.webp" as="image" fetchpriority="high" />
-  <title>Veerayuth Bussararungsee — Software Developer in Thailand</title>
+  <title>Veerayuth Bussararungsee</title>
   <meta
     name="description"
     content="Explore Veerayuth Bussararungsee’s web and mobile projects, from a shared electricity bill calculator to a chatbot that detects emotion. Based in Thailand."
   />
   <link rel="canonical" href="https://vveyuux.github.io/" />
-  <meta property="og:title" content="Veerayuth Bussararungsee — Software Developer" />
+  <meta property="og:title" content="Veerayuth Bussararungsee" />
   <meta
     property="og:description"
     content="Web and mobile development, projects and experience in Thailand."

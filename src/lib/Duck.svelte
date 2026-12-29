@@ -1,19 +1,28 @@
 <script lang="ts">
   import { onDestroy } from 'svelte';
-  import { clamp } from './camera';
+  import { clamp, project } from './camera';
+  import type { PaintPart } from './renderer';
+  import type { Pose } from './workstation';
   import { play } from './sound.svelte';
 
   let {
-    perched = $bindable(true),
+    paintPart,
     active,
     quack,
     invalidate,
   }: {
-    perched: boolean;
+    paintPart: PaintPart;
     active: boolean;
     quack: () => void;
     invalidate: () => void;
   } = $props();
+  let perched = $state(true);
+  let mesh: HTMLCanvasElement;
+  let scene: Pose;
+  let perch = { x: -0.224, z: 0.11 };
+  let bounce = 0,
+    yaw = 0,
+    pitch = 0;
   let toy: HTMLButtonElement;
   let sprite: HTMLSpanElement;
   let hand: { id: number; x: number; y: number; time: number; offsetX: number; offsetY: number } | undefined;
@@ -36,26 +45,51 @@
   const pan = () => clamp((x / innerWidth) * 2 - 1, -1, 1);
   const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-  export function place(px: number, py: number, unit: number, show: boolean) {
-    homeX = px;
-    homeY = py;
+  function roofX(at: number) {
+    const c = Math.cos(scene.yaw),
+      s = Math.sin(scene.yaw);
+    const dx = (at - scene.x) / scene.sx;
+    return { x: clamp((dx - s * 0.11) / c, -0.417, 0.417), z: 0.11 };
+  }
+  function roof(at: number) {
+    const pos = roofX(at);
+    const top = project(scene, pos.x, 0.778, pos.z);
+    return Math.abs(at - top.x) < size * 0.13 ? top.y : Infinity;
+  }
+  export function place(p: Pose, unit: number, spring: number, zoom: number, fallback: boolean) {
+    if (fallback) sprite.hidden = false;
+    scene = p;
+    const home = project(p, -0.224, 0.778, 0.11);
+    homeX = home.x;
+    homeY = home.y;
     const resized = Math.abs(unit * 0.468 - size) > 1;
     size = unit * 0.468;
-    if (!perched && !hand && (active || (resized && !frame))) dock();
+    bounce = spring;
     if (perched) {
-      x = px;
-      y = py;
+      const pose = project(p, perch.x, 0.778, perch.z);
+      x = pose.x;
+      y = pose.y;
+      yaw = p.yaw;
+      pitch = p.pitch;
+    } else if (!hand && !frame && resized) {
+      x = clamp(x, size * 0.32, innerWidth - size * 0.32);
+      y = clamp(y, size * 0.32, innerHeight - size * 0.32 - 6);
     }
-    sprite.style.opacity = show || !perched ? '1' : '0';
-    toy.style.width = toy.style.height = size + 'px';
+    toy.style.width = toy.style.height = size * 0.62 + 'px';
+    toy.style.setProperty('--sprite', size + 'px');
+    toy.style.opacity = String(clamp(1 - zoom * 3));
     paint();
   }
 
   function paint() {
-    toy.style.transform = 'translate3d(' + (x - size * 0.5) + 'px,' + (y - size * 0.5) + 'px,0)';
-    const i = ((Math.round(heading) % 16) + 16) % 16;
-    sprite.style.backgroundPosition = ((i % 4) * 100) / 3 + '% ' + (Math.floor(i / 4) * 100) / 3 + '%';
-    sprite.style.transform = 'rotate(' + roll + 'rad) scale(' + (1 + squish) + ',' + (1 - squish) + ')';
+    toy.style.transform = 'translate3d(' + (x - size * 0.31) + 'px,' + (y - size * 0.31) + 'px,0)';
+    paintPart(mesh, { part: 'duck', yaw: yaw + heading * 0.42, pitch, depth: perched ? bounce : 0 });
+    if (!sprite.hidden) {
+      const i = ((Math.round(heading) % 16) + 16) % 16;
+      sprite.style.backgroundPosition = ((i % 4) * 100) / 3 + '% ' + (Math.floor(i / 4) * 100) / 3 + '%';
+    }
+    const surface = sprite.hidden ? mesh : sprite;
+    surface.style.transform = 'rotate(' + roll + 'rad) scale(' + (1 + squish) + ',' + (1 - squish) + ')';
   }
 
   function stop() {
@@ -63,14 +97,18 @@
     frame = 0;
   }
 
-  function dock() {
+  function dock(atHome = true) {
     stop();
     hand = undefined;
     returning = false;
     vx = vy = roll = spin = heading = squish = 0;
     perched = true;
-    x = homeX;
-    y = homeY;
+    perch = atHome ? { x: -0.224, z: 0.11 } : roofX(x);
+    const top = project(scene, perch.x, 0.778, perch.z);
+    x = top.x;
+    y = top.y;
+    yaw = scene.yaw;
+    pitch = scene.pitch;
     paint();
     invalidate();
   }
@@ -79,6 +117,8 @@
     stop();
     if (active || reduced()) return dock();
     returning = true;
+    yaw = scene.yaw;
+    pitch = scene.pitch;
     x = homeX;
     y = -size / 2;
     vx = vy = heading = squish = 0;
@@ -112,7 +152,7 @@
     if (!dragged) {
       dragged = true;
       perched = false;
-      sprite.style.opacity = '1';
+
       play('grab', pan());
       invalidate();
     }
@@ -134,8 +174,23 @@
     const decay = clamp(1 - (e.timeStamp - hand.time - 26) / 86);
     hand = undefined;
     if (!dragged && perched) return;
+    const top = roof(x);
+    if (
+      dragged &&
+      isFinite(top) &&
+      Math.abs(y - top) < size * 0.34 &&
+      Math.hypot(vx * decay, vy * decay) < 300
+    ) {
+      y = Math.min(top, y);
+      vy = 0;
+    }
     if (reduced() || active) {
-      dock();
+      if (isFinite(top) && Math.abs(y - top) < size * 0.34) dock(false);
+      else {
+        roll = heading = 0;
+        paint();
+      }
+
       return;
     }
     vx *= decay;
@@ -174,8 +229,8 @@
         x = homeX;
         floor = homeY;
       } else {
-        const unit = size / 0.468;
-        if (last <= homeY + 1 && x > homeX - 0.28 * unit && x < homeX + 0.76 * unit) floor = homeY;
+        const top = roof(x);
+        if (last <= top + 1) floor = Math.min(floor, top);
         for (const r of surfaces) {
           const top = r.top - radius * 0.72;
           if (last <= top + 0.2 && x > r.left && x < r.right) floor = Math.min(top, floor);
@@ -192,7 +247,8 @@
       roll = Math.atan2(Math.sin(roll), Math.cos(roll)) * 0.38;
       heading = Math.round(heading);
       if (Math.abs(vy) < 64 && Math.abs(vx) < 110) {
-        if (returning || Math.hypot(x - homeX, y - homeY) < size * 0.28) return dock();
+        if (returning) return dock();
+        if (Math.abs(roof(x) - floor) < 1.5) return dock(false);
         frame = 0;
         roll = spin = vx = vy = squish = 0;
         paint();
@@ -225,12 +281,14 @@
     }
   }}
 >
-  <span bind:this={sprite}></span>
+  <canvas bind:this={mesh} width="192" height="192" aria-hidden="true"></canvas>
+  <span hidden bind:this={sprite}></span>
 </button>
 
 <style>
   .toy {
-    position: absolute;
+    position: fixed;
+    z-index: 7;
     top: 0;
     left: 0;
     pointer-events: auto;
@@ -247,17 +305,23 @@
   .toy[inert] {
     display: none;
   }
-  .loose {
-    z-index: 1;
+  .toy.loose {
+    z-index: 8;
   }
-  span {
+  .toy canvas,
+  .toy span {
     position: absolute;
-    inset: 0;
-    background: url('/assets/duckling.webp') 0 0/400% 400%;
-    opacity: 0;
+    left: 50%;
+    top: 50%;
+    translate: -50% -50%;
+    height: var(--sprite);
+    width: var(--sprite);
     pointer-events: none;
   }
-  .loose span {
+  span {
+    background: url('/assets/duckling.webp') 0 0/400% 400%;
+  }
+  .loose {
     filter: drop-shadow(2px 5px 4px #351e1236);
   }
 </style>

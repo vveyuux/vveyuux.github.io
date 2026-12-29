@@ -508,7 +508,9 @@
     width: 18%;
     display: flex;
     flex-direction: column;
-    justify-content: space-evenly;
+    justify-content: flex-start;
+    padding-top: 1.6cqh;
+    gap: clamp(12px, 4cqh, 32px);
   }
   .icon {
     display: flex;
@@ -822,6 +824,9 @@
     }
     nav {
       flex-direction: row;
+      justify-content: flex-start;
+      padding: 0 5%;
+      gap: 5cqw;
       width: 100%;
       left: 0;
       top: 1%;
@@ -906,6 +911,9 @@
     }
     nav {
       flex-direction: row;
+      justify-content: flex-start;
+      padding: 0 5%;
+      gap: 5cqw;
       width: 100%;
       left: 0;
       top: 1%;

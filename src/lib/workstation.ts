@@ -124,14 +124,26 @@ function plug(tag: number) {
     );
     mesh.position.set(0, y, z);
     head.add(mesh);
+    return mesh;
   }
-  layer(0.112, 0.043, 0.024, 0, 0.019, 0x837966, 0.004);
+  const metal = new Group();
+  metal.position.z = 0.023;
+  function blade(w: number, h: number, d: number, x: number, y: number, z: number, color: number) {
+    const mesh = layer(w, h, d, y, z, color, 0.002);
+    mesh.position.x = x;
+    metal.add(mesh);
+  }
+  blade(0.095, 0.033, 0.078, 0, 0, -0.038, 0xbdbdb5);
+  blade(0.095, 0.002, 0.005, 0, 0.017, -0.076, 0xf9f5df);
+  for (const x of [-0.021, 0.021]) blade(0.014, 0.002, 0.018, x, 0.017, -0.047, 0x484944);
+  head.add(metal);
   layer(0.121, 0.052, 0.081, 0, 0.062, 0xeee4cb, 0.009);
   layer(0.122, 0.054, 0.011, 0, 0.046, tag, 0.004);
   layer(0.051, 0.031, 0.027, -0.002, 0.11, 0xbead8f, 0.006);
   for (let i = 0; i < 3; i++)
     layer(0.044 - i * 0.006, 0.034 - i * 0.003, 0.008, -0.004, 0.119 + i * 0.009, 0xe6d8b9, 0.003);
-  return head;
+  head.position.z = -0.062;
+  return { head, metal };
 }
 
 function memo() {
@@ -237,16 +249,59 @@ function makeDuck() {
 export type Orientation = {
   pitch: number;
   yaw: number;
-  bounce: number;
   on: boolean;
-  perched: boolean;
+  switched: boolean;
   closeUp: boolean;
-  keyboard: number;
-  mouse: number;
   paper: number;
 };
 export type Pose = Omit<Orientation, 'closeUp'> & { x: number; y: number; sx: number; sy: number };
 
+function illuminate(scene: Scene) {
+  const key = new DirectionalLight(0xfffaf1, 1.92);
+  key.position.set(-3, 5, 4);
+  const rim = new DirectionalLight(0xfff7e5, 0.8);
+  rim.position.set(2, 3, -4);
+  scene.add(key, rim, new HemisphereLight(0xfffdf9, 0xe0d8cc, 1.89));
+}
+
+export type Part = 'keyboard' | 'mouse' | 'duck' | 'paper';
+export type PartPose = { part: Part; pitch: number; yaw: number; depth: number };
+export function createParts(onLost: () => void) {
+  const canvas = new OffscreenCanvas(192, 192);
+  canvas.addEventListener('webglcontextlost', onLost);
+  const renderer = new WebGLRenderer({ canvas, alpha: true, antialias: true, powerPreference: 'low-power' });
+  const scene = new Scene();
+  const camera = new OrthographicCamera(-1, 1, 1, -1, 0.1, 20);
+  camera.position.z = 8;
+  const holder = new Group();
+  const bird = makeDuck();
+  bird.position.set(0, -0.162, 0);
+  const { paper } = memo();
+  const origin = paperPoint(0.5, 0.5);
+  paper.position.set(-origin[0], -origin[1], -origin[2]);
+  const plugs = { keyboard: plug(0x429f99), mouse: plug(0xe87936) };
+  scene.add(holder);
+  illuminate(scene);
+  return ({ part, pitch, yaw, depth }: PartPose) => {
+    holder.clear();
+    if (part === 'duck') {
+      holder.add(bird);
+      bird.rotation.set(depth * 0.52, 0.68 - yaw * 0.28, depth * 0.24);
+      bird.scale.set(1 - depth * 0.23, 1 + depth * 0.45, 1 - depth * 0.23);
+    } else if (part === 'paper') {
+      holder.add(paper);
+    } else {
+      const { head, metal } = plugs[part];
+      metal.scale.z = 1 - 0.85 * depth;
+      holder.add(head);
+    }
+    holder.rotation.set(pitch, yaw, 0, 'XYZ');
+    camera.zoom = 2 / (part === 'duck' ? 0.468 : part === 'paper' ? 0.74 : 0.36);
+    camera.updateProjectionMatrix();
+    renderer.render(scene, camera);
+    return canvas.transferToImageBitmap();
+  };
+}
 export function createWorkstation(canvas: OffscreenCanvas) {
   const context = canvas.getContext('webgl2', { alpha: true, antialias: true, powerPreference: 'low-power' });
   if (!context) return null;
@@ -255,17 +310,10 @@ export function createWorkstation(canvas: OffscreenCanvas) {
   const camera = new OrthographicCamera(-1, 1, 1, -1, 0.1, 20);
   camera.position.z = 8;
   const { model, led, rocker } = shell();
-  const duck = makeDuck();
-  const keyboard = plug(0x429f99),
-    mouse = plug(0xe87936);
   const { paper, shade } = memo();
-  model.add(duck, keyboard, mouse, paper, shade);
+  model.add(paper, shade);
   scene.add(model);
-  const key = new DirectionalLight(0xfffaf1, 1.92);
-  key.position.set(-3, 5, 4);
-  const rim = new DirectionalLight(0xfff7e5, 0.8);
-  rim.position.set(2, 3, -4);
-  scene.add(key, rim, new HemisphereLight(0xfffdf9, 0xe0d8cc, 1.89));
+  illuminate(scene);
   let width = 0,
     height = 0;
   function resize(w: number, h: number) {
@@ -276,21 +324,11 @@ export function createWorkstation(canvas: OffscreenCanvas) {
   }
   function render(p: Pose) {
     model.rotation.set(p.pitch, p.yaw, 0, 'XYZ');
-    for (const [mesh, index] of [
-      [keyboard, p.keyboard],
-      [mouse, p.mouse],
-    ] as const) {
-      mesh.visible = index >= 0;
-      if (mesh.visible) mesh.position.set(sockets[index], jackY, jackZ);
-    }
     paper.visible = shade.visible = p.paper > 0;
     paper.material.opacity = p.paper;
     shade.material.opacity = p.paper * 0.28;
-    duck.visible = p.perched;
-    duck.rotation.set(p.bounce * 0.52, 0.68 - p.yaw * 0.28, p.bounce * 0.24);
-    duck.scale.set(1 - p.bounce * 0.23, 1 + p.bounce * 0.45, 1 - p.bounce * 0.23);
-    rocker.rotation.x = p.on ? -0.23 : 0.26;
-    rocker.material.color.setHex(p.on ? 0xe36732 : 0x833a24);
+    rocker.rotation.x = p.switched ? -0.23 : 0.26;
+    rocker.material.color.setHex(p.switched ? 0xe36732 : 0x833a24);
     led.material.color.setHex(p.on ? 0x9cff63 : 0x4f4738);
     camera.left = -p.x / p.sx;
     camera.right = (width - p.x) / p.sx;

@@ -4,7 +4,12 @@
   import { cubicInOut } from 'svelte/easing';
   import { play } from './sound.svelte';
 
-  let { active, light = $bindable('noon') }: { active: boolean; light: string } = $props();
+  let {
+    active,
+    linked,
+    link,
+    light = $bindable('noon'),
+  }: { active: boolean; linked: boolean; link: () => void; light: string } = $props();
   const times = [
     {
       id: 'dawn',
@@ -123,7 +128,7 @@
       e.preventDefault();
       open = true;
       await tick();
-      controls.querySelector<HTMLButtonElement>('[aria-pressed=true]')?.focus();
+      controls.querySelector<HTMLButtonElement>('.picker [aria-pressed=true]')?.focus();
     }
   }
   function dismiss(e: Event) {
@@ -178,6 +183,24 @@
 {/key}
 <div role="group" aria-label="Lighting" class="lighting" bind:this={controls} inert={active}>
   <button
+    class="keyboard-link"
+    aria-label="Link physical keyboard"
+    aria-pressed={linked}
+    title={linked ? 'Disconnect physical keyboard' : 'Link physical keyboard'}
+    onclick={() => {
+      link();
+      play('tick');
+      open = false;
+    }}
+  >
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <rect x="1.5" y="5.4" width="21" height="13.2" rx="2.4" />
+      <path stroke-width="2.1" stroke-dasharray=".26 3.2" d="M5 9.3h14.3M5 12.1h14.3" />
+      <path d="M8 15.3h8" />
+      {#if !linked}<path stroke-width="2" d="M3 2l18 20" />{/if}
+    </svg>
+  </button>
+  <button
     class="light-control"
     bind:this={button}
     aria-label={'Lighting / ' + scene.label + (choice === 'auto' ? ' / Automatic' : '')}
@@ -188,19 +211,19 @@
       play('tick');
     }}
   >
-    {#key light}
-      <svg viewBox="0 0 24 24" aria-hidden="true">
-        {#if isNight(light)}
-          <path d="M20.8 14a9 9 0 0 1-10.6-11A9.2 9.2 0 1 0 20.8 14Z" /><path d="M17 2v6m-3-3h6" />
-        {:else if light === 'sunset' || light === 'dawn'}
-          <path d="M2 16h20M6 20h12M6 16a6 6 0 0 1 12 0M12 3v3M3.5 7l2 2m15-2-2 2" />
-        {:else}
-          <circle cx="12" cy="12" r="4.6" /><path
-            d="M12 1v3m0 16v3M1 12h3m16 0h3M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"
-          />
-        {/if}
-      </svg>
-    {/key}
+    <svg class="sky-icon" viewBox="0 0 24 24" aria-hidden="true">
+      <g class={{ visible: isNight(light) }}>
+        <path d="M20.8 14a9 9 0 0 1-10.6-11A9.2 9.2 0 1 0 20.8 14Z" /><path d="M17 2v6m-3-3h6" />
+      </g>
+      <g class={{ visible: light === 'sunset' || light === 'dawn' }}>
+        <path d="M2 16h20M6 20h12M6 16a6 6 0 0 1 12 0M12 3v3M3.5 7l2 2m15-2-2 2" />
+      </g>
+      <g class={{ visible: !isNight(light) && light !== 'sunset' && light !== 'dawn' }}>
+        <circle cx="12" cy="12" r="4.6" /><path
+          d="M12 1v3m0 16v3M1 12h3m16 0h3M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"
+        />
+      </g>
+    </svg>
     <svg class="caret" viewBox="0 0 12 8"><path d="M2 2l4 4 4-4" /></svg>
   </button>
   {#if open}
@@ -318,6 +341,9 @@
     }
   }
   .lighting {
+    display: flex;
+    align-items: center;
+    gap: clamp(1px, 0.45vw, 8px);
     position: absolute;
     right: calc(var(--edge) + 44px);
     top: clamp(16px, 4.4svh, 65px);
@@ -326,7 +352,10 @@
   .lighting[inert] {
     visibility: hidden;
   }
+  .keyboard-link,
   .light-control {
+    color: inherit;
+    transition: transform 0.2s var(--out);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -334,10 +363,13 @@
     width: 49px;
     gap: 6px;
   }
+  .keyboard-link {
+    width: 44px;
+  }
+  .keyboard-link svg,
   .light-control svg {
     width: 23px;
     height: 23px;
-    animation: rise 0.32s var(--out);
   }
   .light-control .caret {
     width: 11px;
@@ -347,10 +379,24 @@
   .light-control[aria-expanded='true'] .caret {
     rotate: 180deg;
   }
-  @keyframes rise {
-    from {
-      opacity: 0;
-      transform: rotate(-42deg) scale(0.6);
+  .sky-icon g {
+    opacity: 0;
+    transform-origin: center;
+    transform: rotate(-18deg);
+    transition:
+      opacity 0.38s ease-in-out,
+      transform 0.45s var(--out);
+  }
+  .sky-icon g.visible {
+    opacity: 1;
+    transform: rotate(0deg);
+  }
+  @media (max-width: 360px) {
+    .lighting {
+      right: calc(var(--edge) + 36px);
+    }
+    .keyboard-link {
+      width: 38px;
     }
   }
   .picker {

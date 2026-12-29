@@ -4,7 +4,7 @@
   import { play } from './sound.svelte';
   import { Spring, clamp, glassMatrix, mix, project, smooth, tube } from './camera';
   import type { Pose } from './workstation';
-  import { startRenderer } from './renderer';
+  import { startRenderer, type PaintPart } from './renderer';
   import { restingYaw, restingPitch } from './case';
 
   import Note from './Note.svelte';
@@ -17,8 +17,15 @@
     active = $bindable(false),
     mounted = $bindable(null),
     missing = false,
+    linked = true,
     settled = $bindable(false),
-  }: { active?: boolean; mounted?: Disk | null; missing?: boolean; settled?: boolean } = $props();
+  }: {
+    active?: boolean;
+    mounted?: Disk | null;
+    missing?: boolean;
+    linked?: boolean;
+    settled?: boolean;
+  } = $props();
   let stage: HTMLDivElement;
   let canvas: HTMLCanvasElement;
   let glass: HTMLDivElement;
@@ -26,7 +33,7 @@
   let trigger: HTMLButtonElement;
   let note = $state<Note>();
   let toy: Duck;
-  let perched = $state(true);
+
   let peripherals = $state<Peripherals>();
   let monitor = $state<Monitor>();
   let sleeping = $state(false);
@@ -41,8 +48,9 @@
   let cover: HTMLDivElement;
   let poster: HTMLImageElement;
   let tip: HTMLSpanElement;
-  let powered = $state(true);
+  let switched = $state(true);
   let unplugged = $state(false);
+  let powered = $derived(switched && !unplugged);
   let dragging = $state(false);
   let app = $state<App>('About');
   let leaving = $state(false);
@@ -52,6 +60,7 @@
 
   let reduced = false;
   let machine: ReturnType<typeof startRenderer> = null;
+  const paintPart: PaintPart = (node, pose) => machine?.paint(node, pose);
   let progress = 0,
     previous = 0,
     frame = 0;
@@ -101,7 +110,7 @@
 
   function measure() {
     const r = stage.getBoundingClientRect(),
-      socket = wall.getBoundingClientRect();
+      socket = wall.querySelector('.outlet')!.getBoundingClientRect();
     if (flying && (width !== innerWidth || height !== innerHeight)) flying.remove();
     width = innerWidth;
     height = innerHeight;
@@ -152,23 +161,18 @@
       sy,
       yaw: (restingYaw + yaw.value) * (1 - align),
       pitch: (restingPitch + pitch.value) * (1 - align),
-      bounce: bounce.value,
       on: powered,
-      perched,
+      switched,
       paper: missing ? 0 : paper,
-      ...(peripherals?.plugs() ?? { keyboard: -1, mouse: -1 }),
     };
 
     const scale = ' scale(' + sx / 200 + ',' + sy / 200 + ')';
     const pose = machine?.render({
       yaw: p.yaw,
       pitch: p.pitch,
-      bounce: p.bounce,
       on: p.on,
-      perched,
+      switched,
       paper: p.paper,
-      keyboard: p.keyboard,
-      mouse: p.mouse,
       closeUp: progress >= 0.75,
     });
     if (!settled && (pose || !machine || machine.failed)) settled = true;
@@ -208,19 +212,21 @@
     trigger.style.transform = translate(p.x - hitSize * 0.5, p.y - size * 0.62);
     trigger.style.width = hitSize + 'px';
     trigger.style.height = size * 1.32 + 'px';
-    const bird = project(p, -0.224, 0.778, 0.11);
+
     note?.place(p, !canvas.hidden);
-    toy.place(bird.x, bird.y, size, canvas.hidden || !pose?.perched);
-    if (!progress) peripherals?.connect(p, !!drag && !drag.rotate && didDrag, unit, !canvas.hidden);
+    toy.place(p, size, bounce.value, progress, !machine || machine.failed);
+    if (!progress) peripherals?.connect(p, tx.value !== 0 || ty.value !== 0, unit);
     tip.style.transform = translate(homeX, homeY - unit * 1.02) + ' translate(-50%,-100%)';
     slot = project(p, 0.179, -0.337, 0.44);
+    const lamp = project(p, 0.344, -0.386, 0.449);
     const slotWidth = size * 0.39 * Math.max(0.15, Math.cos(p.yaw));
     drive.style.width = slotWidth + 'px';
-    drive.style.transform =
-      translate(slot.x - slotWidth / 2, slot.y - 19) +
-      ' rotate(' +
-      Math.atan2(-Math.sin(p.pitch) * Math.sin(p.yaw), Math.cos(p.yaw)) +
-      'rad)';
+    const a = Math.atan2(-Math.sin(p.pitch) * Math.sin(p.yaw), Math.cos(p.yaw));
+    drive.style.transform = translate(slot.x - slotWidth / 2, slot.y - 19) + ' rotate(' + a + 'rad)';
+    const dx = lamp.x - slot.x,
+      dy = lamp.y - slot.y;
+    drive.style.setProperty('--lx', dx * Math.cos(a) + dy * Math.sin(a) + 'px');
+    drive.style.setProperty('--ly', dy * Math.cos(a) - dx * Math.sin(a) + 'px');
     drive.hidden = !mounted || !!flying || Math.cos(p.yaw) < 0.35 || active || leaving;
     const button = project(p, -0.357, -0.339, 0.461);
     const hit = clamp(size * 0.15, 36, 58);
@@ -292,7 +298,7 @@
         ty.reset(clamp(dy, unit * 0.96 - cy, height - cy - unit * 0.72));
         yaw.target = clamp(dx / unit, -0.44, 0.5);
         pitch.target = clamp((-dy / unit) * 0.25, -0.14, 0.28);
-        if (!missing && powered && Math.hypot(cx + dx - socketX, cy + dy - socketY) > unit * 1.95) {
+        if (!missing && !unplugged && Math.hypot(cx + dx - socketX, cy + dy - socketY) > unit * 1.95) {
           disconnect();
           cordY.target = clamp(unit * 0.55, 45 - socketY, height - 36 - socketY);
         }
@@ -388,12 +394,12 @@
 
   function disconnect(x = socketX, y = socketY) {
     unplugged = true;
-    powered = false;
+
     stopScreen();
     cordX.reset(x - socketX);
     cordY.reset(y - socketY);
     slack.velocity = 260;
-    play('unplug', pan(socketX));
+    play(switched ? 'unplug' : 'detach', pan(socketX));
     request();
   }
 
@@ -416,23 +422,18 @@
     unplugged = false;
     angle.reset();
     cordX.target = cordY.target = 0;
-    powered = true;
-    loadScreen();
+    if (switched) loadScreen();
     slack.velocity = 240;
     returnHome();
-    play('plug', pan(socketX));
+    play(switched ? 'plug' : 'plugOnly', pan(socketX));
     request();
   }
 
   function power() {
-    if (unplugged) {
-      reconnect();
-      return;
-    }
-    powered = !powered;
+    switched = !switched;
     if (powered) loadScreen();
     else stopScreen();
-    play(powered ? 'on' : 'off', pan(cx));
+    play(unplugged ? 'tap' : powered ? 'on' : 'off', pan(cx));
     request();
   }
   function quack() {
@@ -491,9 +492,9 @@
     if (reduced) return;
     const motion = moveDisk(source, drive, slot, unit, out);
     flying = motion;
-    source.classList.add('transferring');
+    source.dataset.transit = '';
     await motion.finished;
-    source.classList.remove('transferring');
+    delete source.dataset.transit;
     motion.remove();
     flying = undefined;
   }
@@ -544,7 +545,8 @@
   export async function open(file: App = 'About') {
     if (!stage || active || cord || drag || flying) return;
     if (file !== 'About' && file !== 'Missing' && (file !== mounted || reading)) return;
-    if (!powered) power();
+    if (unplugged) return;
+    if (!switched) power();
     lastFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     measure();
     app = file;
@@ -783,7 +785,8 @@
           didDrag = false;
           return;
         }
-        if (!powered) power();
+        if (unplugged) reconnect();
+        else if (!switched) power();
         else if (sleeping) wake();
         else if (!reading) open(missing ? 'Missing' : (mounted ?? 'About'));
       }}
@@ -801,13 +804,14 @@
     </button>
     {#if !missing}<Note
         bind:this={note}
+        {paintPart}
         {active}
         change={(opacity) => {
           paper = opacity;
           request();
         }}
       />{/if}
-    <Duck bind:this={toy} bind:perched {active} {quack} invalidate={request} />
+
     <span class="sr-only" aria-live="polite">
       {!powered
         ? 'Power off'
@@ -822,12 +826,8 @@
     <button
       class="switch"
       bind:this={powerButton}
-      aria-label={powered
-        ? 'Switch computer off'
-        : unplugged
-          ? 'Reconnect and switch on'
-          : 'Switch computer on'}
-      aria-pressed={powered}
+      aria-label={switched ? 'Switch computer off' : 'Switch computer on'}
+      aria-pressed={switched}
       onclick={power}
       hidden={missing}
       inert={active}
@@ -860,8 +860,11 @@
     </span>
   </div>
 </div>
+<Duck bind:this={toy} {paintPart} {active} {quack} invalidate={request} />
 {#if !missing}<Peripherals
+    {paintPart}
     bind:this={peripherals}
+    {linked}
     {active}
     invalidate={request}
     input={peripheralInput}
@@ -908,11 +911,6 @@
   }
   .scene:is(.active, .off, .dragging, .leaving, .pulling) .hint {
     display: none;
-  }
-  .off:not(.unplugged) .switch {
-    box-shadow:
-      0 0 0 2px #ffedb9b0,
-      inset 0 0 10px #f3a656b5;
   }
   .scene.unplugged:not(.pulling, .dragging) .hint {
     display: block;
@@ -1026,6 +1024,10 @@
     cursor: grabbing;
   }
   .plug span {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    translate: -50% -50%;
     width: 29px;
     height: 29px;
     border-radius: 50% 50% 43% 43%;
@@ -1035,7 +1037,6 @@
       inset 1px 2px 1px #fff6,
       0 3px #37362e;
     transition: scale 0.18s var(--out);
-    position: relative;
   }
   .plug span::after {
     content: '';
@@ -1202,9 +1203,11 @@
   .reading .drive::after {
     content: '';
     position: absolute;
-    right: 6%;
-    top: calc(50% + var(--unit) * 0.044);
-    width: 12%;
+    left: calc(50% + var(--lx));
+    top: calc(50% + var(--ly));
+    translate: -50% -50%;
+    border-radius: 1px;
+    width: 13%;
     height: clamp(2px, calc(var(--unit) * 0.016), 6px);
     background: #ffcb63;
     box-shadow: 0 0 5px 2px #fc7923;

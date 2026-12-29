@@ -11,6 +11,49 @@
     y = $state(0.5),
     shown = $state(false),
     click = $state(0);
+  let sprite = $state<SVGSVGElement>();
+  const pixels = [
+    '0000000011110000',
+    '0000000111111000',
+    '0000001111111000',
+    '0000001111011100',
+    '0000001111111111',
+    '0000001111111111',
+    '1000000111111000',
+    '1100000011100000',
+    '1111111111110000',
+    '1111111111110000',
+    '0111000011110000',
+    '0111111111100000',
+    '0011111111000000',
+    '0001111110000000',
+  ];
+  $effect(() => {
+    const el = sprite;
+    if (!sleeping || !el) return;
+    const reduce = matchMedia('(prefers-reduced-motion:reduce)');
+    let frame = 0;
+    const bounce = (v: number) => 1 - Math.abs((v % 2) - 1);
+    const draw = () => {
+      cancelAnimationFrame(frame);
+      const t = performance.now() / 1000;
+      const x = reduce.matches ? 0.48 : bounce(t / 3.65),
+        y = reduce.matches ? 0.48 : bounce(t / 2.36);
+      el.style.left = 3 + 59 * x + '%';
+      el.style.top = 4 + 48 * y + '%';
+      if (!document.hidden && !reduce.matches) frame = requestAnimationFrame(draw);
+    };
+    draw();
+    document.addEventListener('visibilitychange', draw);
+    window.addEventListener('pageshow', draw);
+    reduce.addEventListener('change', draw);
+    return () => {
+      cancelAnimationFrame(frame);
+      document.removeEventListener('visibilitychange', draw);
+      window.removeEventListener('pageshow', draw);
+      reduce.removeEventListener('change', draw);
+    };
+  });
   let hide: ReturnType<typeof setTimeout>;
   export function point(dx: number, dy: number, press: boolean) {
     x = clamp(x + dx, 0.03, 0.9);
@@ -39,20 +82,13 @@
           <span style:--i={i}>10011010</span>
         {/each}
       </div>
-      <div class="travel">
-        <svg class="duck" viewBox="0 0 32 32" shape-rendering="crispEdges">
-          <defs>
-            <pattern id="phosphor" width="2" height="2" patternUnits="userSpaceOnUse">
-              <rect width="1.85" height="1.85" fill="#77ff9f" />
-            </pattern>
-          </defs>
-          <path
-            fill="url(#phosphor)"
-            fill-rule="evenodd"
-            d="M2 12L8 16H14V14H12V8H14V6H16V4H24V6H26V10H28V12H32V16H26V18H22V20H24V24H22V26H18V28H8V26H6V24H4V20H2ZM20 8H24V12H20ZM8 20H16V22H8Z"
-          />
-        </svg>
-      </div>
+      <svg class="duck" viewBox="0 0 16 16" shape-rendering="crispEdges" bind:this={sprite}>
+        {#each pixels as line, y}
+          {#each [...line] as dot, x}{#if dot === '1'}
+              <rect {x} {y} width=".86" height=".86" />
+            {/if}{/each}
+        {/each}
+      </svg>
     </div>
   {:else if mounted}
     <div class={['preview', { reading }]}>
@@ -98,7 +134,6 @@
   .monitor,
   .sleep,
   .matrix,
-  .travel,
   .preview {
     position: absolute;
     inset: 0;
@@ -137,36 +172,14 @@
       transform: translateY(100%);
     }
   }
-  .travel {
-    width: 35%;
-    height: 100%;
-    overflow: visible;
-    animation: across 3.65s linear infinite alternate;
-  }
   .duck {
-    stroke: none;
     position: absolute;
-    top: 0;
-    width: 100%;
+    display: block;
+    width: 35%;
     height: auto;
-    filter: drop-shadow(0 0 1.6cqw #55ff97aa);
-    animation: down 2.36s linear infinite alternate;
-  }
-  @keyframes across {
-    from {
-      translate: 2cqw 0;
-    }
-    to {
-      translate: 63cqw 0;
-    }
-  }
-  @keyframes down {
-    from {
-      translate: 0 0;
-    }
-    to {
-      translate: 0 calc(100cqh - 35cqw);
-    }
+    fill: #77ff9f;
+    stroke: none;
+    filter: drop-shadow(0 0 1.4cqw #55ff9777);
   }
   .preview {
     background: repeating-conic-gradient(#629a98 0 25%, #a2cfc7 0 50%) 0 0/2cqw 2cqw;

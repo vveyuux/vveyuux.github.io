@@ -32,7 +32,8 @@ export function moveDisk(
     transformOrigin: '50% 100%',
     filter: getComputedStyle(source.parentElement!).filter,
   });
-  disk.classList.remove('mounted', 'transferring');
+  disk.classList.remove('mounted');
+  delete disk.dataset.transit;
   disk.querySelector('.eject')?.remove();
   disk.inert = true;
   disk.setAttribute('aria-hidden', 'true');

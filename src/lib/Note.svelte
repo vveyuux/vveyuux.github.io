@@ -3,11 +3,27 @@
   import { play } from './sound.svelte';
   import { clamp, project, mix, smooth } from './camera';
   import { paperPoint, writeNote } from './case';
+  import type { PaintPart } from './renderer';
   import type { Pose } from './workstation';
 
-  let { active, change }: { active: boolean; change: (opacity: number) => void } = $props();
+  let {
+    active,
+    change,
+    paintPart,
+  }: { paintPart: PaintPart; active: boolean; change: (opacity: number) => void } = $props();
   let note: HTMLButtonElement;
   let sheet: HTMLCanvasElement;
+  let rendered: HTMLCanvasElement;
+  let pose: Pose,
+    unfold = 0;
+  function render(t: number, tilt = 0) {
+    paintPart(rendered, {
+      part: 'paper',
+      pitch: mix(pose.pitch, 0.02, t) + tilt,
+      yaw: mix(pose.yaw, -1.41, t),
+      depth: 0,
+    });
+  }
   let hand: { id: number; x: number; y: number } | undefined;
   let frame = 0;
   let flight: Animation | undefined;
@@ -35,7 +51,9 @@
     if (!frame) sheet.style.opacity = mesh ? '0' : '1';
   }
   export function place(p: Pose, model: boolean) {
+    pose = p;
     mesh = model;
+    if (mesh && !hand && !peeled && !active) render(0);
     const origin = project(p, ...paperPoint(0.5, 0.5));
     const l = project(p, ...paperPoint(0, 0)),
       r = project(p, ...paperPoint(1, 0));
@@ -47,7 +65,7 @@
     matrix = [a, b, c, d, origin.x - 60, origin.y - 60];
     side = clamp(p.sx * 0.43, 72, 164);
     pan = clamp((origin.x / innerWidth) * 2 - 1, -1, 1);
-    if (hand || flying) return;
+    if (hand || peeled || flying) return;
     note.hidden = active || a * d - b * c <= 0;
     attach();
   }
@@ -70,7 +88,15 @@
       [mix(a, ax, t), mix(b, ay, t), mix(c, -ay, t), mix(d, ax, t), x + dx, y + dy].join(',') +
       ')';
     note.style.transform = loose;
-    sheet.style.opacity = '1';
+    unfold = t;
+    if (mesh && rendered.hasAttribute('data-drawn')) {
+      render(t);
+      sheet.style.opacity = '0';
+      const scale = (mix(pose.sx, side / 0.46, t) * 0.74) / 120;
+      loose =
+        'translate(' + (x + dx) + 'px,' + (y + dy) + 'px) rotate(' + angle + 'rad) scale(' + scale + ')';
+      note.style.transform = loose;
+    } else sheet.style.opacity = '1';
     if (!peeled) {
       play('peel', pan);
       peeled = true;
@@ -109,6 +135,14 @@
     hand = undefined;
     play('paper', pan);
     const rest = reduced();
+    const initial = unfold;
+    const flutter = () => {
+      const tick = Number(flight?.currentTime ?? 0);
+      if (!flying || !flight || flight.playState === 'finished') return;
+      render(mix(initial, 1, smooth(tick / 240)), 0.45 * Math.sin(tick * 0.013) * smooth(tick / 95));
+      frame = requestAnimationFrame(flutter);
+    };
+    if (mesh && !rest) frame = requestAnimationFrame(flutter);
     const at = (x: number, y: number, r: number, flip: number) =>
       'translate(' +
       x * sign +
@@ -133,7 +167,11 @@
           ],
       { duration: rest ? 140 : 1060, easing: 'cubic-bezier(.28,.35,.38,1)' },
     );
-    flight.onfinish = restore;
+    flight.onfinish = () => {
+      if (frame) cancelAnimationFrame(frame);
+      frame = 0;
+      restore();
+    };
   }
   function end(e: PointerEvent) {
     if (hand?.id !== e.pointerId) return;
@@ -158,14 +196,19 @@
   onlostpointercapture={end}
   onclick={(e) => {
     if ((e.detail && pulled) || flying || frame) return;
-    const previous = note.style.transform;
-    lift(0, 0, 1);
-    fly();
-    if (!reduced() && flight) flight.effect?.updateTiming({ delay: 150 });
-    if (!reduced())
-      note.animate([{ transform: previous }, { transform: loose }], { duration: 150, easing: 'ease-out' });
+    const start = performance.now();
+    const peel = (now: number) => {
+      const t = reduced() ? 1 : smooth((now - start) / 230);
+      lift(12 * t, -3 * t, t);
+      if (t === 1) {
+        frame = 0;
+        fly();
+      } else frame = requestAnimationFrame(peel);
+    };
+    frame = requestAnimationFrame(peel);
   }}
 >
+  <canvas class="model" bind:this={rendered} width="192" height="192" aria-hidden="true"></canvas>
   <canvas bind:this={sheet} width="384" height="384" aria-hidden="true"></canvas>
 </button>
 
@@ -189,6 +232,15 @@
     cursor: grabbing;
     z-index: 3;
     filter: drop-shadow(5px 9px 7px #362d1a44);
+  }
+  .model {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    clip-path: none;
+  }
+  .peeled .model:global([data-drawn]) {
+    opacity: 1;
   }
   canvas {
     display: block;

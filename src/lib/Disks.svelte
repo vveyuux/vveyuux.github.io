@@ -56,13 +56,13 @@
     --angle: -4deg;
   }
   .mounted .disk,
-  :global(.transferring) .disk {
+  button:global([data-transit]) .disk {
     visibility: hidden;
   }
   .eject {
     opacity: 0;
     pointer-events: none;
-    transition: opacity 0.36s ease-in;
+    transition: opacity 0.32s ease-in-out;
     position: absolute;
     inset: 10% 8%;
     display: grid;

@@ -4,86 +4,118 @@
   import { cubicInOut } from 'svelte/easing';
 
   let { settled }: { settled: boolean } = $props();
-  let started = $state(false),
-    expired = $state(false);
-  let reduced = $state(false);
+  let complete = $state(0),
+    total = $state(1),
+    dismissed = $state(false),
+    reduced = $state(false);
+  const progress = $derived(Math.round((100 * (complete + Number(settled))) / total));
+  const duck = [
+    '        kkkkk   ',
+    '       kyyhhyk  ',
+    '      kyhyyyyyk ',
+    '      kyyyyykyk ',
+    '      kyyywyyyk ',
+    '      kyyyyyoooo',
+    'k      kyyyyorrk',
+    'kyk    kyyykk   ',
+    'kyykkkkyyyyyk   ',
+    'kyyyhyyyyyyyk   ',
+    ' kyywwwwyyywk   ',
+    ' kyygyygggwk    ',
+    '  kwwwwwwwk     ',
+    '   kkkkkkk      ',
+  ];
+  const palette: Record<string, string> = {
+    k: '#243e35',
+    y: '#ffd13b',
+    w: '#ffb734',
+    g: '#df842e',
+    o: '#ff8b32',
+    r: '#dd5629',
+    h: '#fff5ad',
+  };
+  function sprite(rows: string[]) {
+    const ink: Record<string, string> = {};
+    rows.forEach((line, y) =>
+      [...line].forEach((key, x) => {
+        if (key !== ' ') ink[key] = (ink[key] || '') + 'M' + x + ' ' + y + 'h1v1h-1z';
+      }),
+    );
+    return Object.entries(ink);
+  }
+  const colors = sprite(duck);
   onMount(() => {
-    reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    reduced = matchMedia('(prefers-reduced-motion:reduce)').matches;
     if (reduced || location.hash) {
-      expired = true;
+      dismissed = true;
       return;
     }
-    const now = performance.now();
-    const first = setTimeout(() => (started = true), Math.max(0, 900 - now));
-    const last = setTimeout(() => (expired = true), Math.max(0, 1850 - now));
-    return () => {
-      clearTimeout(first);
-      clearTimeout(last);
+    const image = (url: string) => {
+      const im = new Image();
+      im.src = url;
+      return im.decode();
     };
+    const resources = [
+      document.fonts.load('500 24px Plex'),
+      document.fonts.load('600 24px DM'),
+      document.fonts.load('600 22px Caveat'),
+      image('/assets/duck.svg'),
+      image('/assets/case.webp'),
+      new Promise<void>((resolve) => requestAnimationFrame(() => resolve())),
+    ];
+    total = resources.length + 1;
+    let live = true;
+    const mark = () => {
+      if (live) complete++;
+    };
+    for (const task of resources) task.then(mark, mark);
+    const escape = setTimeout(() => (dismissed = true), 4300);
+    return () => {
+      live = false;
+      clearTimeout(escape);
+    };
+  });
+  $effect(() => {
+    if (progress !== 100 || dismissed) return;
+    const end = setTimeout(() => (dismissed = true), Math.max(340, 940 - performance.now()));
+    return () => clearTimeout(end);
   });
 </script>
 
-{#if !expired && !(settled && started)}
-  <div
-    class="arrival"
-    role="status"
-    aria-label="Loading the desk"
-    out:fade={{ duration: reduced ? 0 : 470, easing: cubicInOut }}
-  >
-    <svg viewBox="0 0 320 174" aria-hidden="true">
-      <defs>
-        <radialGradient id="pond">
-          <stop stop-color="#85cdb4" stop-opacity=".44" /><stop
-            offset="1"
-            stop-color="#a3d6b9"
-            stop-opacity="0"
-          />
-        </radialGradient>
-        <radialGradient id="duck-yellow" cx=".39" cy=".22" r=".78">
-          <stop stop-color="#fff185" /><stop offset=".53" stop-color="#ffca2e" /><stop
-            offset=".94"
-            stop-color="#ffac18"
-          /><stop offset="1" stop-color="#d98313" />
-        </radialGradient>
-        <linearGradient id="wing" x1=".38" y1="0" x2=".6" y2="1">
-          <stop stop-color="#ffe86c" /><stop offset="1" stop-color="#f8a21a" />
-        </linearGradient>
-      </defs>
-      <ellipse cx="160" cy="119" rx="154" ry="54" fill="url(#pond)" />
-      <g class="waves">
-        <ellipse cx="160" cy="113" rx="87" ry="11" />
-        <ellipse cx="160" cy="114" rx="87" ry="11" style="animation-delay:-.78s" />
-      </g>
-      <g class="swim">
-        <ellipse cx="157" cy="114" rx="43" ry="5.5" fill="#276550" opacity=".19" />
-        <path fill="#f4aa20" opacity=".5" d="M130 118q29 3 54-1l-6 4-45 1zm21 7h24l-8 3h-20z" />
-        <g class="bob">
-          <path
-            fill="url(#duck-yellow)"
-            d="M119 81Q130 91 146 84Q176 74 190 90Q202 109 177 114Q151 120 133 111Q115 102 119 81Z"
-          />
-          <path fill="#dd8b18" d="M136 95q19-8 32 4q-14 18-32-4Z" />
-          <path fill="url(#wing)" d="M132 91q13 4 19 1q20-4 18 8q-3 8-19 6q-14-2-18-15Z" />
-          <circle fill="url(#duck-yellow)" cx="172" cy="71" r="24" />
-          <path fill="#fff9cb" opacity=".82" d="M157 64q2-9 12-11q4 0 3 3q-7 1-11 9q-4 3-4-1" />
-          <path fill="#c05512" d="M184 77l22 1q0 7-17 7q-5-1-5-8Z" />
-          <path fill="#ff7728" d="M184 74q3-3 9-1q7 3 14 0q4 7-13 8q-13 1-10-7Z" />
-          <g class="eye">
-            <ellipse cx="179" cy="67" rx="3.2" ry="4.1" fill="#372920" /><circle
-              cx="180"
-              cy="65"
-              r="1.1"
-              fill="white"
-            />
-          </g>
+{#if !dismissed}
+  <div class="arrival" out:fade={{ duration: reduced ? 0 : 430, easing: cubicInOut }}>
+    <div class="loading">
+      <svg class="pond" viewBox="0 0 72 29" shape-rendering="crispEdges" aria-hidden="true">
+        <path fill="#c4dcc2" d="M8 21h55v1h6v1h-7v1H13v-1H5v-1h3z" />
+        <g class="wave" fill="#78ac9f">
+          <path d="M3 21h8v1H3zM13 24h13v1H13zM24 26h21v1H24zM55 22h11v1H55zM46 25h7v1h-7z" />
         </g>
-        <path fill="none" stroke="#fffcde" stroke-width="2.2" d="M113 111q19 6 42 5m26-2q17-3 26-1" />
-      </g>
-      <g class="glints" stroke="#fffef0" stroke-width="2.7">
-        <path d="M82 126h23m-40-19h17m121 32h20m17-24h24" />
-        <path d="M225 86v10m-4-5h8M95 73v12m-5-6h10" />
-      </g>
-    </svg>
+        <g class="swimmer">
+          <g class="body">
+            {#each colors as [key, d]}<path fill={palette[key]} {d} />{/each}
+            <path class="eye" fill="#ffd13b" d="M12 3h1v1h-1z" />
+          </g>
+          <path d="M-5 13h12v1H-5zM9 13h9v1H9z" fill="#fffde9" />
+          <path d="M3 14h9v1H3zM5 16h8v1H5z" fill="#e7bb50" opacity=".72" />
+        </g>
+        <path
+          class="glint"
+          fill="#58958c"
+          d="M16 12h1v1h1v1h-1v1h-1v-1h-1v-1h1zM55 7h1v1h1v1h-1v1h-1V9h-1V8h1z"
+        />
+        <path fill="white" d="M9 17h6v1H9zM58 15h4v1h-4zM45 4h1v1h-1zM25 8h1v1h-1z" />
+      </svg>
+      <div
+        class="track"
+        role="progressbar"
+        aria-label="Loading the desk"
+        aria-valuemin="0"
+        aria-valuemax="100"
+        aria-valuenow={progress}
+      >
+        <div class="fill" style:transform={'scaleX(' + progress / 100 + ')'}></div>
+      </div>
+    </div>
   </div>
 {/if}
 
@@ -94,95 +126,124 @@
     z-index: 30;
     display: grid;
     place-items: center;
-    background: radial-gradient(ellipse at center, #fff9df 0%, #edf1dc 48%, #bfd8cc);
-    pointer-events: none;
-    animation: failsafe 0s 4s forwards;
+    background: radial-gradient(ellipse at center, #fff9df, #edf1dc 49%, #bfd8cc);
+    animation: failsafe 0s 5.5s forwards;
   }
-  .arrival::after {
+  .arrival::before {
     content: '';
     position: absolute;
     inset: 0;
-    background: url('./grain.svg?inline');
-    opacity: 0.105;
+    opacity: 0.09;
     mix-blend-mode: multiply;
+    background: url('./grain.svg?inline');
   }
-  svg {
-    width: clamp(242px, 32vw, 385px);
+  .loading {
+    width: clamp(236px, 26vw, 320px);
+    text-align: center;
+    transform: translateY(-12%);
+  }
+  .pond {
+    width: 100%;
     height: auto;
+    display: block;
     stroke: none;
-    overflow: visible;
   }
-  .waves {
-    stroke: #4d9887;
-    fill: none;
-    stroke-width: 1.6;
+  .track {
+    position: relative;
+    margin: 16px auto 0;
+    width: 70%;
+    background: #fffce9;
+    padding: 3px;
+    border: 2px solid #254839;
+    box-shadow: 0 3px #25483933;
+    clip-path: polygon(
+      0 3px,
+      3px 3px,
+      3px 0,
+      calc(100% - 3px) 0,
+      calc(100% - 3px) 3px,
+      100% 3px,
+      100% calc(100% - 4px),
+      calc(100% - 3px) calc(100% - 4px),
+      calc(100% - 3px) 100%,
+      3px 100%,
+      3px calc(100% - 4px),
+      0 calc(100% - 4px)
+    );
   }
-  .waves ellipse {
-    transform-origin: 160px 113px;
-    animation: ripple 1.56s ease-out infinite;
+  .track::after {
+    content: '';
+    position: absolute;
+    inset: 2px 3px;
+    background: repeating-linear-gradient(
+      to right,
+      transparent 0 calc(6.25% - 2px),
+      #fffce9 calc(6.25% - 2px) 6.25%
+    );
   }
-  .swim {
-    animation: swim 1.95s cubic-bezier(0.22, 0.61, 0.36, 1) both;
+  .fill {
+    height: 9px;
+    background: linear-gradient(#86be89 0 25%, #438875 25% 76%, #275744 76%);
+    transform-origin: left;
+    transition: transform 0.32s steps(8);
+    animation: begin 0.55s steps(12);
   }
-  .bob {
-    transform-origin: 155px 103px;
-    animation: bob 0.74s ease-in-out infinite alternate;
+  .swimmer {
+    animation: swim 2.8s ease-in-out alternate infinite;
   }
+  .body {
+    animation: bob 0.95s steps(2) infinite;
+  }
+  .wave {
+    animation: wave 1.4s steps(5) alternate infinite;
+  }
+  .glint,
   .eye {
-    transform-origin: 179px 67px;
-    animation: blink 1.65s linear infinite;
+    animation: blink 1.55s steps(1) infinite;
   }
-  .glints {
-    animation: shine 1.28s alternate infinite;
+  .glint {
+    animation-delay: -0.82s;
+    animation-duration: 0.68s;
+  }
+  @keyframes begin {
+    from {
+      transform: scaleX(0);
+    }
   }
   @keyframes swim {
     from {
-      transform: translateX(-52px);
+      transform: translate(21px, 9px);
     }
     to {
-      transform: translateX(34px);
+      transform: translate(37px, 9px);
     }
   }
-  @keyframes ripple {
-    from {
-      transform: scale(0.5, 0.4);
-      opacity: 0.5;
-    }
+  @keyframes wave {
     to {
-      transform: scale(1.56, 2);
-      opacity: 0;
+      transform: translateX(-4px);
+      opacity: 0.55;
     }
   }
   @keyframes bob {
-    0% {
-      transform: translateY(1.4px) rotate(-3deg);
-    }
-    100% {
-      transform: translateY(-2px) rotate(4deg);
-    }
-  }
-  @keyframes shine {
-    from {
-      opacity: 0.36;
-    }
-    to {
-      opacity: 0.96;
+    50% {
+      transform: translateY(-1px);
     }
   }
   @keyframes blink {
     0%,
-    36%,
     44%,
+    58%,
     100% {
-      transform: scaleY(1);
+      opacity: 0;
     }
-    40% {
-      transform: scaleY(0.06);
+    46% {
+      opacity: 1;
     }
   }
   @keyframes failsafe {
     to {
       visibility: hidden;
+      pointer-events: none;
     }
   }
   @media (scripting: none), (prefers-reduced-motion: reduce) {

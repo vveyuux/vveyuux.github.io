@@ -1,12 +1,31 @@
-import type { Orientation } from './workstation';
+import type { Orientation, Part, PartPose } from './workstation';
 
 type Frame = { image: ImageBitmap; orientation: Orientation };
+export type PaintPart = (canvas: HTMLCanvasElement, pose: PartPose) => void;
 
 export function startRenderer(canvas: HTMLCanvasElement, invalidate: () => void) {
   if (typeof OffscreenCanvas === 'undefined' || typeof Worker === 'undefined') return null;
   const context = canvas.getContext('bitmaprenderer');
   if (!context) return null;
   const worker = new Worker(new URL('./workstation.worker.ts', import.meta.url), { type: 'module' });
+  const parts = new Map<Part, { surface: ImageBitmapRenderingContext; pose: PartPose; queued?: PartPose }>();
+  const paint: PaintPart = (node, pose) => {
+    if (stopped || !node) return;
+    let entry = parts.get(pose.part);
+    if (!entry) {
+      const surface = node.getContext('bitmaprenderer');
+      if (!surface) return;
+      entry = { surface, pose };
+      parts.set(pose.part, entry);
+    } else {
+      const prev = entry.pose;
+      if (prev.yaw === pose.yaw && prev.pitch === pose.pitch && prev.depth === pose.depth) return;
+      entry.pose = pose;
+      if (entry.queued) return;
+    }
+    entry.queued = pose;
+    worker.postMessage(pose);
+  };
   let next: Frame | null = null;
   let current: Orientation | null = null;
   let busy = false;
@@ -15,6 +34,11 @@ export function startRenderer(canvas: HTMLCanvasElement, invalidate: () => void)
   function dispose() {
     stopped = true;
     worker.terminate();
+    for (const { surface } of parts.values()) {
+      surface.transferFromImageBitmap(null);
+      delete (surface.canvas as HTMLCanvasElement).dataset.drawn;
+    }
+    parts.clear();
     next?.image.close();
     next = null;
     current = null;
@@ -26,8 +50,22 @@ export function startRenderer(canvas: HTMLCanvasElement, invalidate: () => void)
     invalidate();
   }
   worker.onerror = fallback;
-  worker.onmessage = ({ data }: MessageEvent<Frame | null>) => {
+  worker.onmessage = ({ data }: MessageEvent<Frame | { part: Part; image: ImageBitmap } | null>) => {
     if (!data) return fallback();
+    if ('part' in data) {
+      const item = parts.get(data.part);
+      if (!item) {
+        data.image.close();
+        return;
+      }
+      item.surface.transferFromImageBitmap(data.image);
+      (item.surface.canvas as HTMLCanvasElement).dataset.drawn = '';
+      if (item.queued !== item.pose) {
+        item.queued = item.pose;
+        worker.postMessage(item.pose);
+      } else item.queued = undefined;
+      return;
+    }
     next = data;
     invalidate();
   };
@@ -46,10 +84,7 @@ export function startRenderer(canvas: HTMLCanvasElement, invalidate: () => void)
         current.yaw !== target.yaw ||
         current.pitch !== target.pitch ||
         current.on !== target.on ||
-        current.perched !== target.perched ||
-        current.bounce !== target.bounce ||
-        current.keyboard !== target.keyboard ||
-        current.mouse !== target.mouse ||
+        current.switched !== target.switched ||
         current.paper !== target.paper ||
         current.closeUp !== target.closeUp)
     ) {
@@ -60,6 +95,7 @@ export function startRenderer(canvas: HTMLCanvasElement, invalidate: () => void)
   };
   return {
     render,
+    paint,
     dispose,
     get failed() {
       return stopped;

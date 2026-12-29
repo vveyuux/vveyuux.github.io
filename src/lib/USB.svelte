@@ -1,10 +1,13 @@
 <script lang="ts">
   import { onDestroy } from 'svelte';
-  import { clamp, mix, project, smooth, Spring } from './camera';
+  import { clamp, mix, project, smooth, Spring, caseMask } from './camera';
+
   import { sockets, jackY, jackZ } from './case';
   import { play } from './sound.svelte';
+  import type { PaintPart } from './renderer';
   import type { Pose } from './workstation';
   let {
+    paintPart,
     device,
     port,
     other,
@@ -12,6 +15,7 @@
     invalidate,
     aim,
   }: {
+    paintPart: PaintPart;
     device: 'keyboard' | 'mouse';
     port: number;
     other: () => number;
@@ -21,10 +25,9 @@
   } = $props();
   const right = $derived(device === 'mouse');
   const connected = $derived(port >= 0);
-  let plug: HTMLButtonElement, lead: SVGPathElement;
+  let plug: HTMLButtonElement, lead: SVGPathElement, mesh: HTMLCanvasElement, layer: HTMLDivElement;
   let grabbed = $state(false),
     back = $state(false),
-    docked = $state(false),
     seating = $state(false);
   let grabbedFrom: { id: number; x: number; y: number } | undefined;
   let last = -1,
@@ -36,13 +39,15 @@
     unit = 0,
     restX = 0,
     restY = 0,
-    hasMesh = false;
+    limit = 0;
   const x = new Spring(335, 32),
     y = new Spring(335, 32),
     angle = new Spring(400, 32);
   const swing = new Spring(116, 14),
     slack = new Spring(145, 16);
-  const springs = [x, y, angle, swing, slack];
+  const depthSpring = new Spring(245, 30);
+  depthSpring.reset(1);
+  const springs = [x, y, angle, swing, slack, depthSpring];
   let frame = 0,
     prev = 0;
   const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -50,60 +55,80 @@
   const turn = (to: number) => {
     angle.target += Math.atan2(Math.sin(to - angle.target), Math.cos(to - angle.target));
   };
-  const neck = (i: number) => project(pose, sockets[i], jackY - 0.004, jackZ + 0.136);
-  const center = (i: number) => project(pose, sockets[i], jackY, jackZ + 0.044);
-  const diameter = () => clamp(unit * 0.096, 18, 32);
-  export function socket() {
-    return seating ? -1 : port;
-  }
-  function distanceToPort() {
-    return Math.hypot(x.target - x.value, y.target - y.value, (angle.target - angle.value) * diameter());
+  const center = (i: number) => project(pose, sockets[i], jackY, jackZ + 0.062);
+  function restrict(px: number, py: number) {
+    const dx = clamp(px, 20, innerWidth - 20) - ex,
+      dy = clamp(py, 23, innerHeight - 23) - ey;
+    const reach = Math.hypot(dx, dy);
+    const give = Math.min(limit * 0.18, unit * 0.24);
+    const extra = reach - limit + give;
+    const length = extra > 0 ? limit - give + give * (1 - Math.exp(-extra / give)) : reach;
+    const f = length / Math.max(1, reach);
+    return { x: ex + dx * f, y: ey + dy * f };
   }
   function paint() {
-    const loose = !connected || seating;
-    const tilt = loose ? angle.value : 0;
-    const d = diameter();
-    const depth = seating ? smooth(1 - distanceToPort() / d) : Number(connected);
-    const ax = -Math.sin(tilt),
-      ay = Math.cos(tilt);
-    const anchor = { x: x.value + ax * d * 0.653, y: y.value + ay * d * 0.653 };
-    if (depth && hasMesh) {
-      const joint = neck(port);
-      anchor.x = mix(anchor.x, joint.x, depth);
-      anchor.y = mix(anchor.y, joint.y, depth);
-    }
-    const span = Math.hypot(ex - anchor.x, ey - anchor.y);
-    const bend = clamp(span * 0.38, 12, unit * 0.78);
-    const drop = clamp(Math.abs(ey - anchor.y) * 0.55 + Math.abs(ex - anchor.x) * 0.11, 10, unit * 0.43);
-    const exit = mix(bend, drop, depth);
-    const tailX = mix(ax, Math.sin(pose.yaw) * 0.43, depth);
-    const tailY = mix(ay, 0.97, depth);
-    const curl = right ? 1 : -1;
+    const depth = clamp(depthSpring.value);
+    const tilt = angle.value;
+    const size = mix(clamp(unit, 156, 274), unit, depth);
+    const pitch = mix(1.35, pose.pitch, depth),
+      yaw = pose.yaw * depth;
+    const ax = Math.sin(yaw),
+      ay = Math.cos(yaw) * Math.sin(pitch);
+    const c = Math.cos(tilt),
+      s = Math.sin(tilt);
+    const pinX = ax * c - ay * s,
+      pinY = ax * s + ay * c;
+    const startX = x.value + (pinX * 0.075 - s * 0.004 * Math.cos(pitch)) * size;
+    const startY = y.value + (pinY * 0.075 + c * 0.004 * Math.cos(pitch)) * size;
+    const span = Math.hypot(ex - startX, ey - startY);
+    const side = right ? 1 : -1;
+    const edge = smooth((Math.abs(ax) - 0.52) / 0.48) * depth;
+    const bend = clamp(span * 0.33, 12, size * 0.55);
+    const pull = clamp(Math.abs(ey - startY) * 0.56 + Math.abs(ex - startX) * 0.085, 14, size * 0.39);
+    const reach = mix(bend, pull, depth);
+    const ax1 = startX + mix(pinX * reach, ax * mix(reach * 0.56, size * 0.29, edge), depth);
+    const ay1 = startY + mix(pinY * reach, mix(reach, size * 0.09, edge), depth);
+    const endBend = Math.min(pull, Math.max(14, span * 0.55));
+    const bx1 = ex + (right ? 0.34 : 0.09) * endBend + swing.value * 0.58;
+    const by1 = ey - endBend - slack.value * 0.47;
+    const midX = (startX + ex + 3 * (ax1 + bx1)) / 8;
+    const midY = (startY + ey + 3 * (ay1 + by1)) / 8;
+    const flatX = clamp((ex - startX) * 0.27, -size * 0.19, size * 0.19);
+    const flatY = pose.y + size * (0.708 + 0.014 * side);
+    const mx = mix(midX, startX + ax * size * 0.12, edge);
+    const my = mix(midY, flatY, edge);
+    const tangentX = mix((bx1 + ex - ax1 - startX) / 8, flatX, edge);
+    const tangentY = mix((by1 + ey - ay1 - startY) / 8, size * 0.09, edge);
     lead.setAttribute(
       'd',
       [
         'M',
-        anchor.x,
-        anchor.y,
+        startX,
+        startY,
         'C',
-        anchor.x + tailX * exit,
-        anchor.y + tailY * exit,
-        ex + curl * bend * 0.28 + swing.value,
-        ey - drop - slack.value,
+        (startX + ax1) / 2,
+        (startY + ay1) / 2,
+        mx - tangentX,
+        my - tangentY,
+        mx,
+        my,
+        'S',
+        (ex + bx1) / 2,
+        (ey + by1) / 2,
         ex,
         ey,
       ].join(' '),
     );
-    const hit = loose ? { x: x.value, y: y.value } : center(port);
-    const w = loose ? 42 : clamp(unit * 0.2, 24, 45);
-    const h = loose ? 46 : clamp(unit * 0.16, 22, 42);
+    const w = connected ? clamp(unit * 0.2, 23, 45) : 42;
+    const h = connected ? clamp(unit * 0.135, 20, 39) : 44;
     plug.style.width = w + 'px';
     plug.style.height = h + 'px';
-    plug.style.setProperty('--size', d + 'px');
-    plug.style.setProperty('--metal', String(1 - depth * 0.85));
+    plug.style.setProperty('--size', size * 0.115 + 'px');
+    plug.style.setProperty('--metal', String(1 - 0.85 * depth));
     plug.style.transform =
-      'translate(' + (hit.x - w / 2) + 'px,' + (hit.y - h / 2) + 'px) rotate(' + tilt + 'rad)';
-    docked = !loose && hasMesh;
+      'translate(' + (x.value - w / 2) + 'px,' + (y.value - h / 2) + 'px) rotate(' + tilt + 'rad)';
+    paintPart(mesh, { part: device, pitch, yaw, depth });
+    layer.style.clipPath = connected && back ? caseMask(pose) : '';
   }
   function run(now: number) {
     const dt = clamp((now - prev) / 1000, 0, 0.068);
@@ -112,7 +137,17 @@
     for (const spring of springs)
       if (instant) spring.reset(spring.target);
       else spring.tick(dt);
-    if (seating && distanceToPort() < 1.3) {
+    if (seating) {
+      const gap = Math.hypot(x.value - x.target, y.value - y.target);
+      depthSpring.target = smooth(1 - gap / (unit * 0.18));
+    }
+    if (
+      seating &&
+      depthSpring.value > 0.994 &&
+      Math.hypot(x.value - x.target, y.value - y.target) < 1 &&
+      Math.abs(angle.target - angle.value) < 0.05
+    ) {
+      depthSpring.reset(1);
       seating = false;
       angle.reset();
       x.reset(x.target);
@@ -132,11 +167,10 @@
   function unplug(drop: boolean) {
     if (port === -1) return;
     last = port;
-    const start = center(port);
-    x.reset(start.x);
-    y.reset(start.y);
-    angle.reset();
+    x.reset(x.value);
+    y.reset(y.value);
     seating = false;
+    depthSpring.target = 0;
     update(-1);
     play('detach', pan());
     slack.velocity = 120;
@@ -144,6 +178,9 @@
       const side = right ? 1 : -1;
       x.target = clamp(restX + side * Math.max(60, unit * (right ? 0.56 : 0.52)), 22, innerWidth - 22);
       y.target = clamp(Math.min(restY + unit * 0.14, ey - 23), 28, innerHeight - 30);
+      const dropAt = restrict(x.target, y.target);
+      x.target = dropAt.x;
+      y.target = dropAt.y;
       turn(side * 0.46);
     }
     animate();
@@ -164,19 +201,21 @@
     animate();
   }
 
-  export function locate(
-    p: Pose,
-    end: { x: number; y: number },
-    moving: boolean,
-    size: number,
-    model: boolean,
-  ) {
+  export function locate(p: Pose, end: { x: number; y: number }, moving: boolean, size: number) {
     if (!plug || !end.x) return;
     pose = p;
     ex = end.x;
     ey = end.y;
     unit = size;
-    hasMesh = model;
+    if (!moving) {
+      const far = Math.max(
+        ...sockets.map((_, i) => {
+          const q = center(i);
+          return Math.hypot(ex - q.x, ey - q.y);
+        }),
+      );
+      limit = far + Math.max(size * 0.59, 78);
+    }
     back = Math.cos(p.yaw) <= 0;
     if (connected) {
       const point = center(port);
@@ -184,22 +223,25 @@
         restX = point.x;
         restY = point.y;
       }
-      if (seating) {
+      const length = Math.hypot(ex - restX, ey - restY);
+      const reach = length + Math.max(60, size * (right ? 0.61 : 0.51));
+      if (moving && Math.hypot(ex - point.x, ey - point.y) > reach) {
+        unplug(true);
+      } else if (seating) {
         x.target = point.x;
         y.target = point.y;
       } else {
         x.reset(point.x);
         y.reset(point.y);
-        const length = Math.hypot(ex - restX, ey - restY);
-        if (
-          moving &&
-          Math.hypot(ex - point.x, ey - point.y) > length + Math.max(60, size * (right ? 0.61 : 0.51))
-        )
-          unplug(true);
       }
     } else if (!grabbedFrom && !frame) {
-      x.reset(clamp(x.value, 21, innerWidth - 21));
-      y.reset(clamp(y.value, 25, innerHeight - 25));
+      const gap = Math.hypot(x.value - ex, y.value - ey);
+      if (gap > limit || x.value >= innerWidth - 18 || y.value >= innerHeight - 20) {
+        const pos = restrict(x.value, y.value);
+        x.target = pos.x;
+        y.target = pos.y;
+        animate();
+      }
     }
     paint();
   }
@@ -217,8 +259,7 @@
     if (!dragged && speed < 5) return;
     if (connected) unplug(false);
     grabbed = dragged = true;
-    const px = clamp(e.clientX, 21, innerWidth - 21),
-      py = clamp(e.clientY, 24, innerHeight - 24);
+    const { x: px, y: py } = restrict(e.clientX, e.clientY);
     swing.velocity = clamp(swing.velocity + (x.value - px) * 6, -850, 850);
     slack.velocity = clamp(slack.velocity + (y.value - py) * 5, -770, 770);
     x.reset(px);
@@ -238,6 +279,7 @@
     if (target !== near && target !== -1) play('snap', pan());
     aim(target, true);
     near = target;
+    depthSpring.target = near !== -1 ? 0.34 : 0;
     if (near !== -1) turn(0);
     else if (speed > 2) turn(Math.atan2(dx, -dy));
     if (speed > 2) {
@@ -253,8 +295,24 @@
     if (dragged) {
       if (near !== -1 && e.type === 'pointerup') attach(near);
       else {
+        depthSpring.target = 0;
         play('drop', pan());
-        y.target = clamp(y.value + 6, 26, innerHeight - 26);
+        const duck = plug.closest('.intro')?.querySelector('.toy')?.getBoundingClientRect();
+        let px = x.value,
+          py = y.value + 6;
+        if (duck?.width) {
+          const dx = px - duck.left - duck.width / 2,
+            dy = py - duck.top - duck.height / 2;
+          const distance = Math.hypot(dx, dy);
+          const overlap = duck.width / 2 + 18 - distance;
+          if (overlap > 0) {
+            px += overlap * (distance ? dx / distance : 1);
+            py += overlap * (distance ? dy / distance : 0);
+          }
+        }
+        const dropAt = restrict(px, py);
+        x.target = dropAt.x;
+        y.target = dropAt.y;
         slack.velocity = 155;
         animate();
       }
@@ -278,11 +336,8 @@
 </script>
 
 <div
-  class={[
-    'lead',
-    device + '-lead',
-    { grabbed, detached: !connected, back: connected && back, docked, seating },
-  ]}
+  bind:this={layer}
+  class={['lead', device + '-lead', { grabbed, detached: !connected, back: connected && back, seating }]}
 >
   <svg aria-hidden="true" class="wire">
     <path bind:this={lead} id={'line-' + device} />
@@ -307,7 +362,7 @@
   <button
     bind:this={plug}
     class="usb"
-    hidden={connected && !seating && back}
+    inert={connected && !seating && back}
     data-jack={port}
     aria-label={(connected ? 'Disconnect ' : 'Reconnect ') + device + ' USB'}
     aria-pressed={connected}
@@ -318,14 +373,21 @@
     onlostpointercapture={end}
     onclick={toggle}
   >
-    <span><i></i></span>
+    <canvas bind:this={mesh} width="192" height="192" aria-hidden="true"></canvas>
+    <span class="grip"><i></i></span>
   </button>
 </div>
 
 <style>
   .lead {
+    position: fixed;
+    inset: 0;
+    z-index: 4;
     --tag: #57b5b0;
     pointer-events: none;
+  }
+  .wire path {
+    filter: drop-shadow(1px 2px 1px #51372570);
   }
   .mouse-lead {
     --tag: #e28b49;
@@ -340,10 +402,24 @@
     stroke-width: clamp(2.6px, 0.32vw, 5px);
     stroke: #a79a82;
     stroke-linecap: round;
-    filter: drop-shadow(1px 2px 1px #51372570);
   }
-  .back .wire {
-    z-index: auto;
+  .lead.grabbed {
+    z-index: 6;
+  }
+  .usb canvas {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    translate: -50% -50%;
+    width: calc(var(--size) * 3.130435);
+    height: auto;
+    pointer-events: none;
+  }
+  .usb canvas:global([data-drawn]) + span {
+    display: none;
+  }
+  .usb[inert] {
+    pointer-events: none;
   }
   .hit {
     stroke: transparent;
@@ -367,9 +443,7 @@
     cursor: grab;
     z-index: 4;
   }
-  .usb[hidden] {
-    display: none;
-  }
+
   .grabbed .usb {
     cursor: grabbing;
     z-index: 7;
@@ -387,9 +461,7 @@
       0 2px 2px #39271480;
     transition: opacity 0.12s;
   }
-  .docked .usb span {
-    opacity: 0;
-  }
+
   .usb span::before {
     content: '';
     position: absolute;
@@ -423,11 +495,10 @@
     inset: 27% 20% 43%;
     background: linear-gradient(90deg, #57554c 0 28%, transparent 28% 72%, #57554c 72%);
   }
-  .grabbed span,
-  .detached span {
+  .lead.detached .usb {
     filter: drop-shadow(2px 4px 2px #36291850);
   }
-  .grabbed span {
+  .lead.grabbed .usb {
     filter: drop-shadow(4px 7px 4px #36291850);
   }
 </style>

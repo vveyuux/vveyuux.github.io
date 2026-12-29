@@ -52,3 +52,28 @@ export class Spring {
     return this.value !== this.target || this.velocity !== 0;
   }
 }
+
+export function caseMask(p: Pose) {
+  const corners = [-1, 1]
+    .flatMap((side) => [
+      ...[-0.54, 0.61].flatMap((y) => [-0.47, 0.425].map((z) => project(p, side * 0.486, y, z))),
+      ...[-0.445, 0.421].map((z) => project(p, side * 0.46, -0.632, z)),
+    ])
+    .sort((a, b) => a.x - b.x || a.y - b.y);
+  function hull(points: typeof corners) {
+    const line: typeof corners = [];
+    for (const v of points) {
+      while (line.length > 1) {
+        const a = line[line.length - 2],
+          b = line[line.length - 1];
+        if ((b.x - a.x) * (v.y - a.y) > (b.y - a.y) * (v.x - a.x)) break;
+        line.pop();
+      }
+      line.push(v);
+    }
+    line.pop();
+    return line;
+  }
+  const face = [...hull(corners), ...hull(corners.reverse())].map((v) => v.x + 'px ' + v.y + 'px');
+  return 'polygon(evenodd,0 0,100% 0,100% 100%,0 100%,0 0,' + face.join(',') + ',' + face[0] + ')';
+}

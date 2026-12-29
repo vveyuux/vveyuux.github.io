@@ -11,12 +11,22 @@
   let machine: Machine;
   let mounted = $state<Disk | null>(null);
   let active = $state(false);
+  let linked = $state(true);
+  function link() {
+    linked = !linked;
+    try {
+      localStorage.setItem('desk-keys', linked ? 'on' : 'off');
+    } catch {}
+  }
   let {
     copyEmail,
     copyLabel,
     canCopy,
   }: { copyEmail: () => Promise<void>; copyLabel: string; canCopy: boolean } = $props();
   onMount(() => {
+    try {
+      linked = localStorage.getItem('desk-keys') !== 'off';
+    } catch {}
     if (location.hash === '#projects') {
       const projects = document.querySelector<HTMLElement>('.inline[data-disk="Projects"]');
       if (projects) machine.insert('Projects', projects, true);
@@ -25,13 +35,13 @@
 </script>
 
 <section class="intro" data-light={light} aria-label="Introduction">
-  <Light bind:light {active} />
+  <Light bind:light {active} {linked} {link} />
   <div class="desk" aria-hidden="true"></div>
   <div class="brand" aria-label="vveyuux">
     <img draggable="false" src="/assets/duck.svg" width="32" height="32" alt="" />
     vveyuux
   </div>
-  <Machine bind:this={machine} bind:active bind:mounted bind:settled />
+  <Machine bind:this={machine} bind:active bind:mounted bind:settled {linked} />
   <div class="letter" inert={active}>
     <h1><span>Veerayuth</span> <span>Bussararungsee</span></h1>
     <p>Software developer in Thailand. <br />I build web and mobile apps.</p>

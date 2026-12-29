@@ -1,17 +1,22 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { play, slide, stopSlide } from './sound.svelte';
+  import { play, slide, stopSlide, strike } from './sound.svelte';
+  import type { PaintPart } from './renderer';
   import USB from './USB.svelte';
   import type { Pose } from './workstation';
   import { clamp, project } from './camera';
   import { sockets, jackY, jackZ } from './case';
   let {
     active,
+    linked,
+    paintPart,
     invalidate,
     input,
     select,
   }: {
     active: boolean;
+    linked: boolean;
+    paintPart: PaintPart;
     invalidate: () => void;
     select: () => void;
     input: (dx?: number, dy?: number, click?: boolean) => boolean;
@@ -125,7 +130,7 @@
   let lastPort = $state('keyboard');
   let front = $state(true);
   let ports = $state<HTMLButtonElement[]>([]);
-  let location: { p: Pose; moving: boolean; unit: number; model: boolean } | undefined;
+  let location: { p: Pose; moving: boolean; unit: number } | undefined;
   function aim(index: number, dragging: boolean) {
     closest = index;
     held = dragging;
@@ -145,9 +150,6 @@
     if (deviceFor(i) === 'keyboard') keyboardCable.attach(i);
     else mouseCable.attach(i);
   }
-  export function plugs() {
-    return { keyboard: keyboardCable?.socket() ?? kb, mouse: mouseCable?.socket() ?? ms };
-  }
   let keys: HTMLButtonElement;
   let jack: HTMLSpanElement;
   let mouseJack: HTMLSpanElement;
@@ -164,8 +166,8 @@
     | undefined;
   let keyPort = { x: 0, y: 0 };
 
-  export function connect(p: Pose, moving: boolean, unit: number, model: boolean) {
-    location = { p, moving, unit, model };
+  export function connect(p: Pose, moving: boolean, unit: number) {
+    location = { p, moving, unit };
     if (!baseline) return;
     const cos = Math.cos(p.yaw);
     const shear = -Math.sin(p.pitch) * Math.sin(p.yaw);
@@ -185,8 +187,8 @@
         [cos, shear, 0, Math.cos(p.pitch), 0, 0].join(',') +
         ')';
     });
-    keyboardCable?.locate(p, keyPort, moving, unit, model);
-    mouseCable?.locate(p, { x: mx + offsetX, y: my + offsetY }, moving, unit, model);
+    keyboardCable?.locate(p, keyPort, moving, unit);
+    mouseCable?.locate(p, { x: mx + offsetX, y: my + offsetY }, moving, unit);
   }
   function point(dx: number, dy: number, click = false) {
     return ms >= 0 && input(dx, dy, click);
@@ -198,9 +200,9 @@
     if (!m.width) return;
     const k = jack.getBoundingClientRect(),
       mJack = mouseJack.getBoundingClientRect();
-    keyPort = { x: k.x, y: k.y + 2 };
-    mx = mJack.x - offsetX;
-    my = mJack.y - offsetY + 2;
+    keyPort = { x: k.x + k.width / 2, y: k.y + 1 };
+    mx = mJack.x + mJack.width / 2 - offsetX;
+    my = mJack.y - offsetY + 1;
     const x = m.left + m.width / 2 - offsetX,
       y = m.top + m.height / 2 - offsetY;
     const disks = mouse.closest('.intro')!.querySelector('.on-desk nav')?.getBoundingClientRect();
@@ -223,7 +225,7 @@
     offsetX = clamp(x, baseline.minX, baseline.maxX);
     offsetY = clamp(y, baseline.minY, baseline.maxY);
     mouse.style.translate = offsetX + 'px ' + offsetY + 'px';
-    if (location) connect(location.p, location.moving, location.unit, location.model);
+    if (location) connect(location.p, location.moving, location.unit);
   }
   function press(e: PointerEvent) {
     if (drag || e.button !== 0) return;
@@ -287,7 +289,7 @@
     showKey(key);
     for (const animation of key.getAnimations()) animation.cancel();
     key.classList.add('pressed');
-    play(wide ? 'wide' : 'key', pan);
+    const finish = strike(wide, pan);
     if (kb >= 0) input();
     function up() {
       key.classList.remove('pressed');
@@ -304,7 +306,6 @@
         );
       }
       const remaining = 56 - elapsed;
-      const finish = () => play(wide ? 'wideUp' : 'keyUp', pan);
       if (remaining > 0) setTimeout(finish, remaining);
       else finish();
     }
@@ -355,7 +356,13 @@
   };
   const codeFor = (e: KeyboardEvent) => (e.code && e.code !== 'Unidentified' ? e.code : e.key);
   function hardwareKey(e: KeyboardEvent) {
-    if (active || !keys) return;
+    if (
+      active ||
+      !linked ||
+      !keys ||
+      (e.target instanceof Element && e.target.closest('input,textarea,[contenteditable]'))
+    )
+      return;
     if (e.target === keys && (e.key === 'Enter' || e.key === ' ')) e.preventDefault();
     if (e.repeat) return;
     const id = codeFor(e);
@@ -363,6 +370,9 @@
     const key = keyByCode.get(code) ?? keyByName.get(e.key.toUpperCase());
     if (key) keyDown(key, id);
   }
+  $effect(() => {
+    if (!linked || active) for (const id of down.keys()) if (!/^\d+$/.test(id)) keyUp(id);
+  });
   const keyByCode = new Map<string, HTMLElement>(),
     keyByName = new Map<string, HTMLElement>();
   function hardwareRelease(e: KeyboardEvent) {
@@ -414,6 +424,7 @@
     port={kb}
     other={() => ms}
     update={(index) => update('keyboard', index)}
+    {paintPart}
     {aim}
     {invalidate}
   />
@@ -423,6 +434,7 @@
     port={ms}
     other={() => kb}
     update={(index) => update('mouse', index)}
+    {paintPart}
     {aim}
     {invalidate}
   />
@@ -614,7 +626,17 @@
   .joint {
     position: absolute;
     left: 42%;
-    top: 0;
+    top: -7px;
+    width: clamp(6px, 0.59vw, 10px);
+    height: 9px;
+    translate: -50% 0;
+    background: repeating-linear-gradient(#cbbfa8 0 2px, #9a917e 2px 3px);
+    box-shadow:
+      inset 1px 0 #fff5d566,
+      inset -1px 0 #71685090,
+      0 1px 1px #3e351e77;
+    border-radius: 2px;
+
     pointer-events: none;
   }
   .mouse .joint {

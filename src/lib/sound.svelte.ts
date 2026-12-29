@@ -44,6 +44,7 @@ type Cue =
   | 'tick'
   | 'duck'
   | 'plug'
+  | 'plugOnly'
   | 'unplug'
   | 'on'
   | 'off'
@@ -67,7 +68,14 @@ type Cue =
   | 'disk'
   | 'turn';
 
-export function play(effect: Cue = 'tap', pan = 0, strength = 1) {
+export function strike(wide: boolean, pan: number) {
+  keyIndex = (keyIndex + 1 + Math.floor(Math.random() * 3)) % 5;
+  const voice = keyIndex;
+  play(wide ? 'wide' : 'key', pan, 1, voice);
+  return () => play(wide ? 'wideUp' : 'keyUp', pan, 1, voice);
+}
+
+export function play(effect: Cue = 'tap', pan = 0, strength = 1, voice = 0) {
   const ctx = prepare();
   if (!ctx || !master) return;
   const now = ctx.currentTime;
@@ -137,6 +145,9 @@ export function play(effect: Cue = 'tap', pan = 0, strength = 1) {
     tone(1660, 3500, 0.39, 0.014, delay + 0.085);
   }
   switch (effect) {
+    case 'plugOnly':
+      sample(2.57, 0.68, 0.95, rate);
+      break;
     case 'plug':
       sample(2.57, 0.68, 0.95, rate);
       boot(0.32);
@@ -169,17 +180,16 @@ export function play(effect: Cue = 'tap', pan = 0, strength = 1) {
       tone(423, 89, 0.39, 0.037);
       break;
     case 'wide':
-      sample(4.25, 0.116, 0.63, rate * 0.87, 0, objects);
+      sample(4.25, 0.116, 0.57, rate * 0.89, 0, objects);
       break;
     case 'wideUp':
-      sample(4.385, 0.14, 0.56, rate * 0.87, 0, objects);
+      sample(4.385, 0.119, 0.45, rate * 0.92, 0, objects);
       break;
     case 'key':
-      keyIndex = (keyIndex + 1 + Math.floor(Math.random() * 3)) % 5;
-      sample(keyIndex * 0.3, 0.115, 0.63, rate * 0.98, 0, objects);
+      sample(voice * 0.3, 0.115, 0.61, rate * 1.01, 0, objects);
       break;
     case 'keyUp':
-      sample(Math.floor(Math.random() * 5) * 0.3 + 0.135, 0.119, 0.63, rate, 0, objects);
+      sample(voice * 0.3 + 0.135, 0.119, 0.47, rate, 0, objects);
       break;
     case 'attach':
       sample(4.6, 0.31, 0.58, rate * 0.98, 0, objects);

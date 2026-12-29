@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount, tick } from 'svelte';
+  import { onMount, tick, type Snippet } from 'svelte';
   import type { App } from './Desktop.svelte';
   import { play } from './sound.svelte';
   import { Spring, clamp, glassMatrix, mix, project, smooth, tube } from './camera';
@@ -16,12 +16,14 @@
   let {
     active = $bindable(false),
     mounted = $bindable(null),
+    children,
     missing = false,
     linked = true,
     settled = $bindable(false),
   }: {
     active?: boolean;
     mounted?: Disk | null;
+    children?: Snippet;
     missing?: boolean;
     linked?: boolean;
     settled?: boolean;
@@ -56,7 +58,8 @@
   let leaving = $state(false);
   let squawk = $state(false);
   let ready = $state(false);
-  let cable: SVGSVGElement;
+  let space: HTMLDivElement;
+  let outletPosition: HTMLSpanElement;
 
   let reduced = false;
   let machine: ReturnType<typeof startRenderer> = null;
@@ -110,15 +113,17 @@
 
   function measure() {
     const r = stage.getBoundingClientRect(),
-      socket = wall.querySelector('.outlet')!.getBoundingClientRect();
+      socket = outletPosition.getBoundingClientRect();
     if (flying && (width !== innerWidth || height !== innerHeight)) flying.remove();
     width = innerWidth;
     height = innerHeight;
     unit = r.width;
     cx = r.left + unit * 0.5;
     cy = r.top + unit * 0.94;
-    socketX = socket.left + socket.width / 2;
-    socketY = socket.top + socket.height / 2;
+    socketX = socket.left;
+    socketY = socket.top;
+    wall.style.left = socketX + 'px';
+    wall.style.top = socketY + 'px';
     if (unplugged && !pulling) {
       cordX.reset(clamp(cordX.value, 26 - socketX, width - 26 - socketX));
       cordY.reset(clamp(cordY.value, 32 - socketY, height - 32 - socketY));
@@ -145,20 +150,24 @@
 
     if (leaving && !progress) leaving = false;
     ready = true;
-    const rest = 1 - smooth(progress / 0.85);
-    const align = smooth((progress - 0.22) / 0.53);
-    const zoom = smooth((progress - 0.13) / 0.82);
+    const align = smooth((progress - 0.12) / 0.56);
+    const zoom = smooth(progress);
     const homeX = cx + tx.value;
     const homeY = cy + ty.value - lift.value * unit;
-    const locate = smooth(progress / 0.68);
     const size = unit * (1 + 0.08 * lift.value);
-    const sx = size * Math.pow(sw / (tube.width * size), zoom);
-    const sy = size * Math.pow(sh / (tube.height * size), zoom);
+    const scaleX = Math.pow(sw / (tube.width * size), zoom);
+    const stretch = Math.pow((sh * tube.width) / (sw * tube.height), smooth((progress - 0.4) / 0.6));
+    const scaleY = scaleX * stretch;
+    const targetX = mix(homeX, width / 2, smooth(progress / 0.82));
+    const targetY = mix(homeY, height / 2, zoom) + size * scaleY * tube.y * zoom;
+    space.style.transform = progress
+      ? 'matrix(' + [scaleX, 0, 0, scaleY, targetX - homeX * scaleX, targetY - homeY * scaleY].join(',') + ')'
+      : '';
     const p: Pose = {
-      x: mix(homeX, width * 0.5, locate),
-      y: mix(homeY, height * 0.5, locate) + sy * tube.y * zoom,
-      sx,
-      sy,
+      x: homeX,
+      y: homeY,
+      sx: size,
+      sy: size,
       yaw: (restingYaw + yaw.value) * (1 - align),
       pitch: (restingPitch + pitch.value) * (1 - align),
       on: powered,
@@ -166,7 +175,7 @@
       paper: missing ? 0 : paper,
     };
 
-    const scale = ' scale(' + sx / 200 + ',' + sy / 200 + ')';
+    const scale = ' scale(' + size / 200 + ')';
     const pose = machine?.render({
       yaw: p.yaw,
       pitch: p.pitch,
@@ -176,10 +185,10 @@
       closeUp: progress >= 0.75,
     });
     if (!settled && (pose || !machine || machine.failed)) settled = true;
-    if (pose && !(progress >= 0.75 && (pose.yaw || pose.pitch))) {
+    if (pose && !(reduced && active && (pose.yaw || pose.pitch))) {
       poster.hidden = true;
       canvas.hidden = false;
-      canvas.style.transform = translate(p.x - sx * 0.75, p.y - sy * 1.25) + scale;
+      canvas.style.transform = translate(p.x - size * 0.75, p.y - size * 1.25) + scale;
       p.yaw = pose.yaw;
       p.pitch = pose.pitch;
     } else {
@@ -195,18 +204,19 @@
         poster.height = frontal ? 332 : 450;
       }
       poster.style.transform =
-        translate(p.x - sx * (frontal ? 0.53 : 0.75), p.y - sy * (frontal ? 0.96 : 1.25)) + scale;
+        translate(p.x - size * (frontal ? 0.53 : 0.75), p.y - size * (frontal ? 0.96 : 1.25)) + scale;
     }
     glass.style.transform = glassMatrix(p, sw, sh);
     glass.style.opacity = String(smooth((Math.cos(p.yaw) - 0.18) / 0.3));
-    cover.style.opacity = String(smooth((progress - 0.39) / 0.36));
+    screen.style.opacity = String(smooth((progress - 0.41) / 0.2));
+    cover.style.opacity = String(smooth((progress - 0.45) / 0.42));
     const under = project(p, 0, -0.653, 0);
     shadow.style.transform =
       translate(under.x - unit * 0.66, under.y - unit * 0.105 + lift.value * unit) +
       ' scale(' +
       unit / 150 +
       ')';
-    shadow.style.opacity = String(rest * (1 - lift.value * 3));
+    shadow.style.opacity = String(1 - lift.value * 3);
 
     const hitSize = size * 1.16;
     trigger.style.transform = translate(p.x - hitSize * 0.5, p.y - size * 0.62);
@@ -214,8 +224,8 @@
     trigger.style.height = size * 1.32 + 'px';
 
     note?.place(p, !canvas.hidden);
-    toy.place(p, size, bounce.value, progress, !machine || machine.failed);
-    if (!progress) peripherals?.connect(p, tx.value !== 0 || ty.value !== 0, unit);
+    toy.place(p, size, bounce.value, stretch, !machine || machine.failed);
+    peripherals?.connect(p, tx.value !== 0 || ty.value !== 0, unit, smooth(progress / 0.63));
     tip.style.transform = translate(homeX, homeY - unit * 1.02) + ' translate(-50%,-100%)';
     slot = project(p, 0.179, -0.337, 0.44);
     const lamp = project(p, 0.344, -0.386, 0.449);
@@ -227,7 +237,7 @@
       dy = lamp.y - slot.y;
     drive.style.setProperty('--lx', dx * Math.cos(a) + dy * Math.sin(a) + 'px');
     drive.style.setProperty('--ly', dy * Math.cos(a) - dx * Math.sin(a) + 'px');
-    drive.hidden = !mounted || !!flying || Math.cos(p.yaw) < 0.35 || active || leaving;
+    drive.hidden = !mounted || !!flying || Math.cos(p.yaw) < 0.35;
     const button = project(p, -0.357, -0.339, 0.461);
     const hit = clamp(size * 0.15, 36, 58);
     powerButton.style.transform = translate(button.x - hit / 2, button.y - hit / 2);
@@ -257,8 +267,6 @@
       endY,
     ].join(' ');
     line.setAttribute('d', path);
-    const cableOpacity = String(1 - smooth(progress / 0.37));
-    cable.style.opacity = plug.style.opacity = wall.style.opacity = cableOpacity;
     plug.style.transform = translate(x - 26, y - 26) + ' rotate(' + turn + 'rad)';
     frame = progress !== Number(active) || springs.some((s) => s.moving) ? requestAnimationFrame(draw) : 0;
   }
@@ -500,7 +508,7 @@
   }
 
   async function eject() {
-    if (flying || cord || drag || active || !sourceInDrive) return;
+    if (flying || cord || drag || active || leaving || !sourceInDrive) return;
     const source = sourceInDrive;
     const restoreFocus = document.activeElement === drive;
     stopScreen();
@@ -520,7 +528,7 @@
   }
 
   export async function insert(file: Disk, source: HTMLElement, launch = false) {
-    if (flying || cord || drag || active) return;
+    if (flying || cord || drag || active || leaving) return;
     const same = mounted === file;
     if (!same) prepareDesktop();
     if (launch) {
@@ -662,16 +670,7 @@
   ]}
   bind:this={stage}
 >
-  <button
-    class="socket"
-    bind:this={wall}
-    aria-label={unplugged ? 'Plug in computer' : 'Unplug computer'}
-    onclick={clickPlug}
-    inert={active}
-    hidden={missing}
-  >
-    <span class="outlet"></span><span class="ring"></span>
-  </button>
+  <span class="socket-position" aria-hidden="true" bind:this={outletPosition}></span>
   {#if !missing}
     <span aria-hidden="true" class="hint">
       {#if unplugged}
@@ -690,9 +689,20 @@
       <svg viewBox="0 0 50 30"><path d="M46 2Q42 25 5 21M14 13L4 21L13 29" /></svg>
     </span>
   {/if}
-  <div class="space">
-    <div class="cover" bind:this={cover}></div>
-    <svg class="cable" bind:this={cable} aria-hidden="true">
+  <div class="cover" bind:this={cover}></div>
+  <div class="space" bind:this={space}>
+    {@render children?.()}
+    <button
+      class="socket"
+      bind:this={wall}
+      aria-label={unplugged ? 'Plug in computer' : 'Unplug computer'}
+      onclick={clickPlug}
+      inert={active || leaving}
+      hidden={missing}
+    >
+      <span class="outlet"></span><span class="ring"></span>
+    </button>
+    <svg class="cable" aria-hidden="true">
       <path id="lead" bind:this={line} /><use
         href="#lead"
         stroke="#f9eacc"
@@ -805,7 +815,7 @@
     {#if !missing}<Note
         bind:this={note}
         {paintPart}
-        {active}
+        active={active || leaving}
         change={(opacity) => {
           paper = opacity;
           request();
@@ -842,7 +852,7 @@
       onpointercancel={releaseCord}
       onlostpointercapture={releaseCord}
       onclick={clickPlug}
-      inert={active}
+      inert={active || leaving}
       hidden={missing}
     >
       <i></i><span></span>
@@ -858,18 +868,18 @@
               : 'Drag to move'
             : 'Power on'}
     </span>
+    <Duck bind:this={toy} {paintPart} active={active || leaving} {quack} invalidate={request} />
+    {#if !missing}<Peripherals
+        {paintPart}
+        bind:this={peripherals}
+        {linked}
+        active={active || leaving}
+        invalidate={request}
+        input={peripheralInput}
+        select={selectPreview}
+      />{/if}
   </div>
 </div>
-<Duck bind:this={toy} {paintPart} {active} {quack} invalidate={request} />
-{#if !missing}<Peripherals
-    {paintPart}
-    bind:this={peripherals}
-    {linked}
-    {active}
-    invalidate={request}
-    input={peripheralInput}
-    select={selectPreview}
-  />{/if}
 
 <style>
   .scene {
@@ -901,7 +911,7 @@
       600 clamp(17px, 1.55vw, 24px)/1 Caveat,
       cursive;
     transform: rotate(-7deg);
-    animation: fade-in 0.44s 0.9s backwards;
+    transition: opacity 0.18s ease;
   }
   .hint svg {
     width: 2.65em;
@@ -910,10 +920,10 @@
     margin-top: 0.25em;
   }
   .scene:is(.active, .off, .dragging, .leaving, .pulling) .hint {
-    display: none;
+    opacity: 0;
   }
   .scene.unplugged:not(.pulling, .dragging) .hint {
-    display: block;
+    opacity: 1;
   }
   .tap {
     display: none;
@@ -941,8 +951,10 @@
     height: 100%;
     pointer-events: none;
   }
+  .space {
+    transform-origin: 0 0;
+  }
   .scene:not(.ready) .space {
-    position: absolute;
     visibility: hidden;
   }
   .scene:not(.ready) .poster {
@@ -1121,10 +1133,15 @@
   .pulling .plug span {
     scale: 1.13;
   }
-  .socket {
+  .socket-position {
     position: absolute;
+    pointer-events: none;
     left: calc(50% + min(21.25vw, 1.22 * var(--unit)));
     top: 48%;
+  }
+  .socket {
+    position: absolute;
+    pointer-events: auto;
     width: clamp(51px, 4.4vw, 85px);
     aspect-ratio: 0.8;
     display: grid;
@@ -1396,12 +1413,9 @@
   .system {
     outline: 0;
     opacity: 0;
-    transition: opacity 0.16s 0.3s;
   }
   .active .system {
     pointer-events: auto;
-    opacity: 1;
-    transition-delay: 0.42s;
   }
   .active .error {
     opacity: 0;
@@ -1424,11 +1438,6 @@
       transition-delay: 0.35s;
     }
   }
-  @keyframes fade-in {
-    from {
-      opacity: 0;
-    }
-  }
   @media (max-width: 700px) {
     .scene {
       --unit: clamp(105px, 15.8svh, 139px);
@@ -1443,7 +1452,7 @@
       bottom: calc(var(--depth) - var(--unit) * 0.16);
       left: calc(40% - var(--unit) / 2);
     }
-    .socket {
+    .socket-position {
       left: calc(50% + min(47vw, max(143px, 1.18 * var(--unit))));
       top: 53%;
     }
@@ -1460,7 +1469,7 @@
       top: -12%;
       font-size: 16px;
     }
-    .socket {
+    .socket-position {
       left: calc(50% + min(24vw, max(136px, 1.2 * var(--unit))));
     }
   }

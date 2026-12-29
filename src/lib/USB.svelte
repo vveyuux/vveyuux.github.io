@@ -37,6 +37,7 @@
     ex = 0,
     ey = 0,
     unit = 0,
+    zoom = 0,
     restX = 0,
     restY = 0,
     limit = 0;
@@ -78,8 +79,11 @@
       s = Math.sin(tilt);
     const pinX = ax * c - ay * s,
       pinY = ax * s + ay * c;
-    const startX = x.value + (pinX * 0.075 - s * 0.004 * Math.cos(pitch)) * size;
-    const startY = y.value + (pinY * 0.075 + c * 0.004 * Math.cos(pitch)) * size;
+    const clear = connected ? 0 : zoom * smooth((pose.y + unit * 0.52 - y.value) / (unit * 0.23));
+    const px = mix(x.value, ex + (right ? -1 : 1) * size * 0.25, clear);
+    const py = mix(y.value, Math.max(pose.y + unit * 0.59, ey - size * 0.16), clear);
+    const startX = px + (pinX * 0.075 - s * 0.004 * Math.cos(pitch)) * size;
+    const startY = py + (pinY * 0.075 + c * 0.004 * Math.cos(pitch)) * size;
     const span = Math.hypot(ex - startX, ey - startY);
     const side = right ? 1 : -1;
     const edge = smooth((Math.abs(ax) - 0.52) / 0.48) * depth;
@@ -125,8 +129,7 @@
     plug.style.height = h + 'px';
     plug.style.setProperty('--size', size * 0.115 + 'px');
     plug.style.setProperty('--metal', String(1 - 0.85 * depth));
-    plug.style.transform =
-      'translate(' + (x.value - w / 2) + 'px,' + (y.value - h / 2) + 'px) rotate(' + tilt + 'rad)';
+    plug.style.transform = 'translate(' + (px - w / 2) + 'px,' + (py - h / 2) + 'px) rotate(' + tilt + 'rad)';
     paintPart(mesh, { part: device, pitch, yaw, depth });
     layer.style.clipPath = connected && back ? caseMask(pose) : '';
   }
@@ -201,13 +204,20 @@
     animate();
   }
 
-  export function locate(p: Pose, end: { x: number; y: number }, moving: boolean, size: number) {
+  export function locate(
+    p: Pose,
+    end: { x: number; y: number },
+    moving: boolean,
+    size: number,
+    focus: number,
+  ) {
     if (!plug || !end.x) return;
     pose = p;
     ex = end.x;
     ey = end.y;
     unit = size;
-    if (!moving) {
+    zoom = focus;
+    if (!moving && !zoom) {
       const far = Math.max(
         ...sockets.map((_, i) => {
           const q = center(i);
@@ -234,7 +244,7 @@
         x.reset(point.x);
         y.reset(point.y);
       }
-    } else if (!grabbedFrom && !frame) {
+    } else if (!zoom && !grabbedFrom && !frame) {
       const gap = Math.hypot(x.value - ex, y.value - ey);
       if (gap > limit || x.value >= innerWidth - 18 || y.value >= innerHeight - 20) {
         const pos = restrict(x.value, y.value);

@@ -36,12 +36,16 @@
 
 <section class="intro" data-light={light} aria-label="Introduction">
   <Light bind:light {active} {linked} {link} />
-  <div class="desk" aria-hidden="true"></div>
   <div class="brand" aria-label="vveyuux">
     <img draggable="false" src="/assets/duck.svg" width="32" height="32" alt="" />
     vveyuux
   </div>
-  <Machine bind:this={machine} bind:active bind:mounted bind:settled {linked} />
+  <Machine bind:this={machine} bind:active bind:mounted bind:settled {linked}>
+    <div class="desk" aria-hidden="true"></div>
+    <div inert={active} class="on-desk">
+      <Disks {mounted} open={(app, source) => machine.insert(app, source)} />
+    </div>
+  </Machine>
   <div class="letter" inert={active}>
     <h1><span>Veerayuth</span> <span>Bussararungsee</span></h1>
     <p>Software developer in Thailand. <br />I build web and mobile apps.</p>
@@ -68,9 +72,6 @@
         </a>
       {/if}
     </nav>
-  </div>
-  <div inert={active} class="on-desk">
-    <Disks {mounted} open={(app, source) => machine.insert(app, source)} />
   </div>
 </section>
 <Arrival {settled} />

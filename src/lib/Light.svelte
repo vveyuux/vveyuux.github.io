@@ -348,9 +348,14 @@
     right: calc(var(--edge) + 44px);
     top: clamp(16px, 4.4svh, 65px);
     z-index: 8;
+    transition:
+      opacity 0.22s 0.56s,
+      visibility 0s 0.56s;
   }
   .lighting[inert] {
+    opacity: 0;
     visibility: hidden;
+    transition-delay: 0s, 0.22s;
   }
   .keyboard-link,
   .light-control {

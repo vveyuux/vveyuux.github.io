@@ -20,7 +20,8 @@
   let mesh: HTMLCanvasElement;
   let scene: Pose;
   let perch = { x: -0.224, z: 0.11 };
-  let bounce = 0,
+  let stretch = 1,
+    bounce = 0,
     yaw = 0,
     pitch = 0;
   let toy: HTMLButtonElement;
@@ -56,7 +57,7 @@
     const top = project(scene, pos.x, 0.778, pos.z);
     return Math.abs(at - top.x) < size * 0.13 ? top.y : Infinity;
   }
-  export function place(p: Pose, unit: number, spring: number, zoom: number, fallback: boolean) {
+  export function place(p: Pose, unit: number, spring: number, cameraStretch: number, fallback: boolean) {
     if (fallback) sprite.hidden = false;
     scene = p;
     const home = project(p, -0.224, 0.778, 0.11);
@@ -65,6 +66,7 @@
     const resized = Math.abs(unit * 0.468 - size) > 1;
     size = unit * 0.468;
     bounce = spring;
+    stretch = cameraStretch;
     if (perched) {
       const pose = project(p, perch.x, 0.778, perch.z);
       x = pose.x;
@@ -77,12 +79,12 @@
     }
     toy.style.width = toy.style.height = size * 0.62 + 'px';
     toy.style.setProperty('--sprite', size + 'px');
-    toy.style.opacity = String(clamp(1 - zoom * 3));
     paint();
   }
 
   function paint() {
-    toy.style.transform = 'translate3d(' + (x - size * 0.31) + 'px,' + (y - size * 0.31) + 'px,0)';
+    toy.style.transform =
+      'translate3d(' + (x - size * 0.31) + 'px,' + (y - size * 0.31) + 'px,0) scaleY(' + 1 / stretch + ')';
     paintPart(mesh, { part: 'duck', yaw: yaw + heading * 0.42, pitch, depth: perched ? bounce : 0 });
     if (!sprite.hidden) {
       const i = ((Math.round(heading) % 16) + 16) % 16;
@@ -209,7 +211,6 @@
   }
 
   function advance(now: number) {
-    if (active) return dock();
     const dt = clamp((now - then) / 1000, 0, 0.08);
     then = now;
     const radius = size * 0.32;
@@ -299,11 +300,14 @@
     border-radius: 50%;
     -webkit-tap-highlight-color: transparent;
   }
+  .toy:not(.loose) {
+    transform-origin: 50% 100%;
+  }
   .toy:active {
     cursor: grabbing;
   }
   .toy[inert] {
-    display: none;
+    pointer-events: none;
   }
   .toy.loose {
     z-index: 8;

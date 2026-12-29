@@ -249,8 +249,10 @@ html:not(.ready) .socket {
     .toy span,
     .toy canvas,
     .on-desk nav,
-    .scene:not(.active, .leaving) canvas,
-    .scene:not(.active, .leaving) .poster,
+    .cover,
+    .space > canvas,
+    .note canvas,
+    .scene .poster,
     .socket,
     .cable,
     .plug,
@@ -259,12 +261,8 @@ html:not(.ready) .socket {
   filter: var(--tint);
   transition: filter var(--light-change);
 }
-.intro .scene:is(.active, .leaving) :is(canvas, .poster) {
-  filter: brightness(1) saturate(1) sepia(0) hue-rotate(0deg);
-  transition: filter 0.55s;
-}
-.intro .on-desk[inert] {
-  filter: blur(5px);
+.on-desk button {
+  pointer-events: auto;
 }
 .intro .scene:not(.active, .leaving, .off) .glass {
   box-shadow:
@@ -299,7 +297,10 @@ body:has(.intro) .sound:not([hidden]) {
   color: #182f2c;
 }
 body .sound {
-  transition: var(--ink-change);
+  transition:
+    var(--ink-change),
+    opacity 0.22s 0.56s,
+    visibility 0s 0.56s;
 }
 html:not(.ready) .lighting {
   visibility: hidden;
@@ -436,14 +437,12 @@ html:not(.ready) .lighting {
   transform: translate(2px, -2px);
 }
 .letter,
-.brand,
-.on-desk {
+.brand {
   transition:
-    opacity 0.38s 0.28s,
-    filter 0.45s 0.21s;
+    opacity 0.3s 0.51s,
+    filter 0.31s 0.46s;
 }
 .letter[inert],
-.on-desk[inert],
 .intro:has(.active) .brand {
   transition-delay: 0s;
   opacity: 0;
@@ -463,7 +462,9 @@ html:not(.ready) .lighting {
   stroke-width: 1.9;
 }
 body:has(.scene.active) .sound {
+  opacity: 0;
   visibility: hidden;
+  transition-delay: 0s, 0s, 0.22s;
 }
 .fallback,
 .archive {

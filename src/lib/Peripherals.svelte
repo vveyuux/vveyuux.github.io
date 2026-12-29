@@ -130,7 +130,7 @@
   let lastPort = $state('keyboard');
   let front = $state(true);
   let ports = $state<HTMLButtonElement[]>([]);
-  let location: { p: Pose; moving: boolean; unit: number } | undefined;
+  let location: { p: Pose; moving: boolean; unit: number; zoom: number } | undefined;
   function aim(index: number, dragging: boolean) {
     closest = index;
     held = dragging;
@@ -166,8 +166,8 @@
     | undefined;
   let keyPort = { x: 0, y: 0 };
 
-  export function connect(p: Pose, moving: boolean, unit: number) {
-    location = { p, moving, unit };
+  export function connect(p: Pose, moving: boolean, unit: number, zoom: number) {
+    location = { p, moving, unit, zoom };
     if (!baseline) return;
     const cos = Math.cos(p.yaw);
     const shear = -Math.sin(p.pitch) * Math.sin(p.yaw);
@@ -187,26 +187,40 @@
         [cos, shear, 0, Math.cos(p.pitch), 0, 0].join(',') +
         ')';
     });
-    keyboardCable?.locate(p, keyPort, moving, unit);
-    mouseCable?.locate(p, { x: mx + offsetX, y: my + offsetY }, moving, unit);
+    keyboardCable?.locate(p, keyPort, moving, unit, zoom);
+    mouseCable?.locate(p, { x: mx + offsetX, y: my + offsetY }, moving, unit, zoom);
   }
   function point(dx: number, dy: number, click = false) {
     return ms >= 0 && input(dx, dy, click);
   }
   function measure() {
-    const keyboard = keys.getBoundingClientRect();
-    const m = mouse.getBoundingClientRect(),
-      desk = mouse.closest('.intro')!.querySelector('.desk')!.getBoundingClientRect();
+    const space = keys.closest<HTMLElement>('.space')!;
+    const area = space.getBoundingClientRect();
+    if (!area.width || !area.height) return;
+    const scaleX = space.clientWidth / area.width;
+    const scaleY = space.clientHeight / area.height;
+    const rect = (el: Element) => {
+      const r = el.getBoundingClientRect();
+      return new DOMRect(
+        (r.left - area.left) * scaleX,
+        (r.top - area.top) * scaleY,
+        r.width * scaleX,
+        r.height * scaleY,
+      );
+    };
+    const keyboard = rect(keys);
+    const m = rect(mouse),
+      desk = rect(space.querySelector('.desk')!);
     if (!m.width) return;
-    const k = jack.getBoundingClientRect(),
-      mJack = mouseJack.getBoundingClientRect();
+    const k = rect(jack),
+      mJack = rect(mouseJack);
     keyPort = { x: k.x + k.width / 2, y: k.y + 1 };
     mx = mJack.x + mJack.width / 2 - offsetX;
     my = mJack.y - offsetY + 1;
     const x = m.left + m.width / 2 - offsetX,
       y = m.top + m.height / 2 - offsetY;
-    const disks = mouse.closest('.intro')!.querySelector('.on-desk nav')?.getBoundingClientRect();
-    const limit = disks && disks.right > keyboard.right ? disks.top - 6 : desk.bottom;
+    const disks = rect(space.querySelector('.on-desk nav')!);
+    const limit = disks.right > keyboard.right ? disks.top - 6 : desk.bottom;
     baseline = {
       x,
       y,
@@ -225,7 +239,7 @@
     offsetX = clamp(x, baseline.minX, baseline.maxX);
     offsetY = clamp(y, baseline.minY, baseline.maxY);
     mouse.style.translate = offsetX + 'px ' + offsetY + 'px';
-    if (location) connect(location.p, location.moving, location.unit);
+    if (location) connect(location.p, location.moving, location.unit, location.zoom);
   }
   function press(e: PointerEvent) {
     if (drag || e.button !== 0) return;
@@ -561,12 +575,9 @@
       0 0 11px #fffbd3,
       inset 0 0 9px #ffed91c9;
   }
-  .hardware {
-    transition: opacity 0.26s 0.35s;
-  }
-  .hardware[inert] {
-    opacity: 0;
-    transition-delay: 0s;
+  .keyboard,
+  .mouse {
+    pointer-events: auto;
   }
   .peripherals {
     position: absolute;

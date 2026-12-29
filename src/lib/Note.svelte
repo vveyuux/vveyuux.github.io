@@ -66,7 +66,7 @@
     side = clamp(p.sx * 0.43, 72, 164);
     pan = clamp((origin.x / innerWidth) * 2 - 1, -1, 1);
     if (hand || peeled || flying) return;
-    note.hidden = active || a * d - b * c <= 0;
+    note.hidden = a * d - b * c <= 0;
     attach();
   }
 

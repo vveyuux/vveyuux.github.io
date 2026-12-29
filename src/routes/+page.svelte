@@ -39,6 +39,13 @@
 </script>
 
 <svelte:head>
+  <link
+    rel="preload"
+    href="/assets/fonts/jersey-10.woff2"
+    as="font"
+    type="font/woff2"
+    crossorigin="anonymous"
+  />
   <link rel="preload" href="/assets/fonts/plex.woff2" as="font" type="font/woff2" crossorigin="anonymous" />
   <link rel="preload" href="/assets/case.webp" as="image" fetchpriority="high" />
   {@html `<script type="application/ld+json">${JSON.stringify(profile)}</script>`}

@@ -186,7 +186,8 @@
     flex: none;
   }
   .board text {
-    font: bold 1.35px monospace;
+    font-size: 1.35px;
+    font-weight: 700;
   }
   .score span:last-child {
     display: inline-block;
@@ -202,7 +203,10 @@
     display: grid;
     justify-items: center;
     gap: 4cqh;
-    font: bold clamp(12px, 3cqw, 18px) monospace;
+    font-size: clamp(12px, 3cqw, 18px);
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.2;
   }
   .start,
   .pad button {

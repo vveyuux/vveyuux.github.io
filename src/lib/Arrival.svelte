@@ -56,6 +56,7 @@
       return im.decode();
     };
     const resources = [
+      document.fonts.load('400 64px "Jersey 10"'),
       document.fonts.load('500 24px Plex'),
       document.fonts.load('600 24px DM'),
       document.fonts.load('600 22px Caveat'),

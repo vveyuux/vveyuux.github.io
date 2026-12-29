@@ -17,6 +17,17 @@
   font-weight: 400 600;
   font-display: swap;
 }
+@font-face {
+  font-family: 'Jersey 10';
+  src: url('/assets/fonts/jersey-10.woff2') format('woff2');
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Jersey Fallback';
+  src: local(Arial), local(Roboto), local('Liberation Sans');
+  size-adjust: 79%;
+}
 :root {
   --out: cubic-bezier(0.22, 1, 0.36, 1);
   --ink-change: color 1.1s cubic-bezier(0.87, 0, 0.13, 1);
@@ -379,10 +390,11 @@ html:not(.ready) .lighting {
   z-index: 1;
 }
 .letter h1 {
-  font-size: min(5.65vw, 10svh, 114px);
-  font-weight: 500;
-  letter-spacing: -0.078em;
-  line-height: 1.08;
+  font-family: 'Jersey 10', 'Jersey Fallback', sans-serif;
+  font-size: min(7.32vw, 13svh, 148px);
+  font-weight: 400;
+  letter-spacing: 0.011em;
+  line-height: 0.835;
   margin-left: -0.055em;
 }
 .letter h1 span {
@@ -548,13 +560,13 @@ main.missing h1 {
     height: 27px;
   }
   .letter {
-    top: clamp(76px, 10.3svh, 126px);
+    top: clamp(76px, 9.2svh, 126px);
     transform: none;
     max-width: calc(100% - var(--edge) * 2);
   }
   .letter h1 {
-    font-size: min(11.7vw, 7.4svh);
-    line-height: 0.98;
+    font-size: min(15.15vw, 9.6svh);
+    line-height: 0.805;
   }
   .letter p {
     font-size: clamp(13px, min(4.05vw, 2.25svh), 23px);
@@ -574,7 +586,7 @@ main.missing h1 {
     top: 10px;
   }
   .letter h1 {
-    font-size: min(7.4vw, 9.3svh);
+    font-size: min(9.6vw, 12svh);
   }
   .letter p {
     font-size: 16px;
@@ -608,7 +620,7 @@ main.missing h1 {
     top: 60px;
   }
   .letter h1 {
-    font-size: min(11.6vw, 6.7svh);
+    font-size: min(15vw, 8.7svh);
   }
   .letter p {
     line-height: 1.28;
@@ -623,7 +635,7 @@ main.missing h1 {
     top: 62px;
   }
   .letter h1 {
-    font-size: 6.65svh;
+    font-size: 8.6svh;
   }
   .socials {
     margin-top: 0;
@@ -638,7 +650,7 @@ main.missing h1 {
     margin-top: 2.1svh;
   }
   .letter h1 {
-    font-size: min(11.7vw, 6.95svh);
+    font-size: min(15.15vw, 9svh);
   }
 }
 @media (prefers-reduced-motion: reduce) {

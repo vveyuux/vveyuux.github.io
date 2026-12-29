@@ -648,7 +648,9 @@
     height: 1.1em;
     background: var(--paper);
     border: 1.5px solid var(--ink);
-    font: bold 1.05em/1 monospace;
+    font-size: 1.05em;
+    font-weight: 700;
+    line-height: 1;
   }
   .drag {
     flex: 1;
@@ -721,9 +723,9 @@
   }
   small {
     display: block;
-    font:
-      500 0.85em/1.48 ui-monospace,
-      monospace;
+    font-size: 0.85em;
+    font-weight: 500;
+    line-height: 1.48;
   }
   article + article {
     margin-top: 1.55em;
@@ -795,7 +797,9 @@
     height: 64px;
   }
   .lost h2 {
-    font: 750 8cqw/1 monospace;
+    font-size: 8cqw;
+    font-weight: 750;
+    line-height: 1;
     margin-bottom: 0;
   }
   @container (max-width: 620px) {

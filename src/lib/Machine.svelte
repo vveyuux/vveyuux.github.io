@@ -1405,7 +1405,8 @@
     text-align: center;
     background: #c0dbce;
     color: #173732;
-    font: 600 clamp(14px, 3cqw, 22px) monospace;
+    font-size: clamp(14px, 3cqw, 22px);
+    font-weight: 600;
   }
   .boot button {
     text-decoration: underline;
@@ -1427,7 +1428,9 @@
     text-align: center;
     background: #f8f9f7;
     height: 100%;
-    font: 900 30cqw/0.92 monospace;
+    font-size: 30cqw;
+    font-weight: 900;
+    line-height: 0.92;
   }
   .error span {
     font-size: 16cqw;

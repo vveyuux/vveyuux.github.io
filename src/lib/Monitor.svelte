@@ -185,8 +185,8 @@
     background: repeating-conic-gradient(#629a98 0 25%, #a2cfc7 0 50%) 0 0/2cqw 2cqw;
     color: #153836;
     font:
-      700 5cqw/1.23 ui-monospace,
-      monospace;
+      700 5cqw/1.23 DM,
+      sans-serif;
   }
   .bar {
     padding: 1.2cqh 5cqw;

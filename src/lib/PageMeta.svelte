@@ -11,9 +11,8 @@
     socialDescription?: string;
   } = $props();
 
-  const thumbnail = 'https://vveyuux.github.io/website-thumbnail.png?v=2';
-  const alt =
-    'A yellow rubber duck sits on a vintage computer displaying Veerayuth Bussararungsee’s name over a pixel art sunset.';
+  const thumbnail = 'https://vveyuux.github.io/website-thumbnail.png?v=3';
+  const alt = 'A yellow pixel art duck above the name Veerayuth Bussararungsee on a dark green background.';
 </script>
 
 <svelte:head>

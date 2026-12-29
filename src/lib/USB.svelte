@@ -1,177 +1,297 @@
 <script lang="ts">
   import { onDestroy } from 'svelte';
-  import { clamp, project, Spring } from './camera';
+  import { clamp, mix, project, smooth, Spring } from './camera';
+  import { sockets, jackY, jackZ } from './case';
   import { play } from './sound.svelte';
   import type { Pose } from './workstation';
-  let { device, connected = $bindable(true) }: { device: 'keyboard' | 'mouse'; connected: boolean } =
-    $props();
+  let {
+    device,
+    port,
+    other,
+    update,
+    invalidate,
+    aim,
+  }: {
+    device: 'keyboard' | 'mouse';
+    port: number;
+    other: () => number;
+    update: (index: number) => void;
+    invalidate: () => void;
+    aim: (near: number, held: boolean) => void;
+  } = $props();
   const right = $derived(device === 'mouse');
-  let plug: HTMLButtonElement, socket: HTMLButtonElement, lead: SVGPathElement;
-  let hx = 0,
-    hy = 0,
+  const connected = $derived(port >= 0);
+  let plug: HTMLButtonElement, lead: SVGPathElement;
+  let grabbed = $state(false),
+    back = $state(false),
+    docked = $state(false),
+    seating = $state(false);
+  let grabbedFrom: { id: number; x: number; y: number } | undefined;
+  let last = -1,
+    near = -1,
+    dragged = false;
+  let pose: Pose,
     ex = 0,
     ey = 0,
-    width = 0;
-  let rx = 0,
-    ry = 0,
-    front = true,
-    grabbed = $state(false),
-    near = $state(false);
-  let holder: { id: number; x: number; y: number } | null = null;
-  let dragged = false;
-  const x = new Spring(245, 23),
-    y = new Spring(245, 23);
+    unit = 0,
+    restX = 0,
+    restY = 0,
+    hasMesh = false;
+  const x = new Spring(335, 32),
+    y = new Spring(335, 32),
+    angle = new Spring(400, 32);
+  const swing = new Spring(116, 14),
+    slack = new Spring(145, 16);
+  const springs = [x, y, angle, swing, slack];
   let frame = 0,
     prev = 0;
+  const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
   const pan = () => clamp((x.value / innerWidth) * 2 - 1, -1, 1);
-  const range = () => clamp(width * 0.18, 27, 52);
+  const turn = (to: number) => {
+    angle.target += Math.atan2(Math.sin(to - angle.target), Math.cos(to - angle.target));
+  };
+  const neck = (i: number) => project(pose, sockets[i], jackY - 0.004, jackZ + 0.136);
+  const center = (i: number) => project(pose, sockets[i], jackY, jackZ + 0.044);
+  const diameter = () => clamp(unit * 0.096, 18, 32);
+  export function socket() {
+    return seating ? -1 : port;
+  }
+  function distanceToPort() {
+    return Math.hypot(x.target - x.value, y.target - y.value, (angle.target - angle.value) * diameter());
+  }
   function paint() {
-    const px = x.value,
-      py = y.value;
-    const tilt = connected ? 0 : clamp(Math.atan2(px - ex, Math.max(12, ey - py)) * 0.59, -0.86, 0.86);
-    const reach = clamp(width * 0.036, 6, 11);
-    const dx = px - Math.sin(tilt) * reach,
-      dy = py + Math.cos(tilt) * reach;
-    const bow = clamp((Math.abs(ex - dx) + Math.abs(ey - dy)) * 0.33, 8, 72);
+    const loose = !connected || seating;
+    const tilt = loose ? angle.value : 0;
+    const d = diameter();
+    const depth = seating ? smooth(1 - distanceToPort() / d) : Number(connected);
+    const ax = -Math.sin(tilt),
+      ay = Math.cos(tilt);
+    const anchor = { x: x.value + ax * d * 0.653, y: y.value + ay * d * 0.653 };
+    if (depth && hasMesh) {
+      const joint = neck(port);
+      anchor.x = mix(anchor.x, joint.x, depth);
+      anchor.y = mix(anchor.y, joint.y, depth);
+    }
+    const span = Math.hypot(ex - anchor.x, ey - anchor.y);
+    const bend = clamp(span * 0.38, 12, unit * 0.78);
+    const drop = clamp(Math.abs(ey - anchor.y) * 0.55 + Math.abs(ex - anchor.x) * 0.11, 10, unit * 0.43);
+    const exit = mix(bend, drop, depth);
+    const tailX = mix(ax, Math.sin(pose.yaw) * 0.43, depth);
+    const tailY = mix(ay, 0.97, depth);
     const curl = right ? 1 : -1;
     lead.setAttribute(
       'd',
-      ['M', dx, dy, 'C', dx + curl * bow * 0.35, dy + bow, ex + curl * bow * 0.22, ey - bow, ex, ey].join(
-        ' ',
-      ),
+      [
+        'M',
+        anchor.x,
+        anchor.y,
+        'C',
+        anchor.x + tailX * exit,
+        anchor.y + tailY * exit,
+        ex + curl * bend * 0.28 + swing.value,
+        ey - drop - slack.value,
+        ex,
+        ey,
+      ].join(' '),
     );
-    plug.style.transform = 'translate(' + (px - 16) + 'px,' + (py - 16) + 'px) rotate(' + tilt + 'rad)';
-    plug.hidden = connected && !front;
+    const hit = loose ? { x: x.value, y: y.value } : center(port);
+    const w = loose ? 42 : clamp(unit * 0.2, 24, 45);
+    const h = loose ? 46 : clamp(unit * 0.16, 22, 42);
+    plug.style.width = w + 'px';
+    plug.style.height = h + 'px';
+    plug.style.setProperty('--size', d + 'px');
+    plug.style.setProperty('--metal', String(1 - depth * 0.85));
+    plug.style.transform =
+      'translate(' + (hit.x - w / 2) + 'px,' + (hit.y - h / 2) + 'px) rotate(' + tilt + 'rad)';
+    docked = !loose && hasMesh;
   }
-  function animate(now: number) {
-    const dt = clamp((now - prev) / 1000, 0, 0.06);
+  function run(now: number) {
+    const dt = clamp((now - prev) / 1000, 0, 0.068);
     prev = now;
-    x.tick(dt);
-    y.tick(dt);
-    paint();
-    frame = x.moving || y.moving ? requestAnimationFrame(animate) : 0;
-  }
-  function settle(px: number, py: number) {
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      x.reset(px);
-      y.reset(py);
-      paint();
-      return;
+    const instant = reduced();
+    for (const spring of springs)
+      if (instant) spring.reset(spring.target);
+      else spring.tick(dt);
+    if (seating && distanceToPort() < 1.3) {
+      seating = false;
+      angle.reset();
+      x.reset(x.target);
+      y.reset(y.target);
+      play('attach', pan());
+      invalidate();
     }
-    x.target = px;
-    y.target = py;
+    paint();
+    frame = springs.some((s) => s.moving) || seating ? requestAnimationFrame(run) : 0;
+  }
+  function animate() {
     if (!frame) {
       prev = performance.now();
-      frame = requestAnimationFrame(animate);
+      frame = requestAnimationFrame(run);
     }
   }
-  function releasePlug() {
-    connected = false;
-    socket.hidden = !front;
+  function unplug(drop: boolean) {
+    if (port === -1) return;
+    last = port;
+    const start = center(port);
+    x.reset(start.x);
+    y.reset(start.y);
+    angle.reset();
+    seating = false;
+    update(-1);
     play('detach', pan());
-    const side = right ? 1 : -1;
-    const clearance = Math.max(56, width * (right ? 0.6 : 0.54));
-    settle(
-      clamp(rx + side * clearance, 22, innerWidth - 22),
-      clamp(Math.min(ry + width * 0.018, ey - 24), 28, innerHeight - 30),
-    );
+    slack.velocity = 120;
+    if (drop) {
+      const side = right ? 1 : -1;
+      x.target = clamp(restX + side * Math.max(60, unit * (right ? 0.56 : 0.52)), 22, innerWidth - 22);
+      y.target = clamp(Math.min(restY + unit * 0.14, ey - 23), 28, innerHeight - 30);
+      turn(side * 0.46);
+    }
+    animate();
   }
-  function attach() {
-    if (connected) return;
-    socket.hidden = true;
-    connected = true;
-    play('attach', pan());
-    settle(hx, hy);
+  export function attach(index?: number) {
+    if (connected || grabbedFrom || !pose) return;
+    const target =
+      index ?? (other() !== last && last >= 0 ? last : sockets.findIndex((_, i) => i !== other()));
+    if (target < 0 || target === other()) return;
+    last = target;
+    const entry = center(target);
+    x.target = entry.x;
+    y.target = entry.y;
+    turn(0);
+    seating = true;
+    slack.velocity = -135;
+    update(target);
+    animate();
   }
-  export function locate(p: Pose, end: { x: number; y: number }, moving: boolean, unit: number) {
+
+  export function locate(
+    p: Pose,
+    end: { x: number; y: number },
+    moving: boolean,
+    size: number,
+    model: boolean,
+  ) {
     if (!plug || !end.x) return;
-    const pos = project(p, right ? 0.285 : -0.22, -0.593, 0.423);
-    width = unit;
+    pose = p;
     ex = end.x;
     ey = end.y;
-    hx = pos.x;
-    hy = pos.y;
-    front = Math.cos(p.yaw) > 0.32;
-    socket.hidden = !front || connected;
-    socket.style.transform = 'translate(' + (hx - 16) + 'px,' + (hy - 16) + 'px)';
-    plug.style.setProperty('--size', clamp(width * 0.085, 14, 24) + 'px');
-    if (!moving) {
-      rx = hx;
-      ry = hy;
-    }
+    unit = size;
+    hasMesh = model;
+    back = Math.cos(p.yaw) <= 0;
     if (connected) {
-      if (frame) {
-        x.target = hx;
-        y.target = hy;
-      } else {
-        x.reset(hx);
-        y.reset(hy);
+      const point = center(port);
+      if (!moving) {
+        restX = point.x;
+        restY = point.y;
       }
-      const length = Math.hypot(ex - rx, ey - ry);
-      if (moving && Math.hypot(ex - hx, ey - hy) > length + Math.max(60, width * (right ? 0.61 : 0.51)))
-        releasePlug();
-    } else if (!holder && !frame) {
-      x.reset(clamp(x.value, 22, innerWidth - 22));
-      y.reset(clamp(y.value, 27, innerHeight - 27));
+      if (seating) {
+        x.target = point.x;
+        y.target = point.y;
+      } else {
+        x.reset(point.x);
+        y.reset(point.y);
+        const length = Math.hypot(ex - restX, ey - restY);
+        if (
+          moving &&
+          Math.hypot(ex - point.x, ey - point.y) > length + Math.max(60, size * (right ? 0.61 : 0.51))
+        )
+          unplug(true);
+      }
+    } else if (!grabbedFrom && !frame) {
+      x.reset(clamp(x.value, 21, innerWidth - 21));
+      y.reset(clamp(y.value, 25, innerHeight - 25));
     }
     paint();
   }
   function start(e: PointerEvent) {
-    if (holder || e.button !== 0) return;
+    if (grabbedFrom || e.button !== 0 || seating) return;
     (e.currentTarget as Element).setPointerCapture(e.pointerId);
-    holder = { id: e.pointerId, x: e.clientX, y: e.clientY };
+    grabbedFrom = { id: e.pointerId, x: e.clientX, y: e.clientY };
     dragged = false;
   }
   function move(e: PointerEvent) {
-    if (!holder || holder.id !== e.pointerId) return;
-    if (!dragged && Math.hypot(e.clientX - holder.x, e.clientY - holder.y) < 5) return;
-    if (connected) {
-      play('detach', pan());
-      connected = false;
-      socket.hidden = false;
+    if (!grabbedFrom || grabbedFrom.id !== e.pointerId) return;
+    const dx = e.clientX - grabbedFrom.x,
+      dy = e.clientY - grabbedFrom.y;
+    const speed = Math.hypot(dx, dy);
+    if (!dragged && speed < 5) return;
+    if (connected) unplug(false);
+    grabbed = dragged = true;
+    const px = clamp(e.clientX, 21, innerWidth - 21),
+      py = clamp(e.clientY, 24, innerHeight - 24);
+    swing.velocity = clamp(swing.velocity + (x.value - px) * 6, -850, 850);
+    slack.velocity = clamp(slack.velocity + (y.value - py) * 5, -770, 770);
+    x.reset(px);
+    y.reset(py);
+    let target = -1,
+      dist = clamp(unit * 0.143, 21, 44);
+    if (!back)
+      sockets.forEach((_, i) => {
+        if (i === other()) return;
+        const c = center(i);
+        const gap = Math.hypot(px - c.x, py - c.y);
+        if (gap < dist) {
+          target = i;
+          dist = gap;
+        }
+      });
+    if (target !== near && target !== -1) play('snap', pan());
+    aim(target, true);
+    near = target;
+    if (near !== -1) turn(0);
+    else if (speed > 2) turn(Math.atan2(dx, -dy));
+    if (speed > 2) {
+      grabbedFrom.x = e.clientX;
+      grabbedFrom.y = e.clientY;
     }
-    dragged = grabbed = true;
-    x.reset(clamp(e.clientX, 16, innerWidth - 16));
-    y.reset(clamp(e.clientY, 17, innerHeight - 17));
-    near = front && Math.hypot(x.value - hx, y.value - hy) < range();
     paint();
+    animate();
   }
   function end(e: PointerEvent) {
-    if (!holder || holder.id !== e.pointerId) return;
-    holder = null;
+    if (grabbedFrom?.id !== e.pointerId) return;
+    grabbedFrom = undefined;
     if (dragged) {
-      if (near) attach();
+      if (near !== -1 && e.type === 'pointerup') attach(near);
       else {
         play('drop', pan());
-        settle(x.value, Math.min(y.value + 4, innerHeight - 18));
+        y.target = clamp(y.value + 6, 26, innerHeight - 26);
+        slack.velocity = 155;
+        animate();
       }
     }
-    grabbed = near = false;
+    grabbed = false;
+    near = -1;
+    aim(-1, false);
   }
   function toggle(e: MouseEvent) {
     if (e.detail && dragged) {
       dragged = false;
       return;
     }
-    if (connected) {
-      releasePlug();
-      socket.hidden = !front;
-    } else attach();
+    if (seating) return;
+    if (connected) unplug(true);
+    else attach();
   }
   onDestroy(() => {
     if (frame) cancelAnimationFrame(frame);
   });
 </script>
 
-<div class={['lead', device + '-lead', { grabbed, near, detached: !connected }]}>
+<div
+  class={[
+    'lead',
+    device + '-lead',
+    { grabbed, detached: !connected, back: connected && back, docked, seating },
+  ]}
+>
   <svg aria-hidden="true" class="wire">
     <path bind:this={lead} id={'line-' + device} />
     <use
       href={'#line-' + device}
       stroke="#fff7db"
       stroke-width="1.3"
-      opacity=".65"
-      transform="translate(0,-1)"
+      opacity=".78"
+      transform="translate(0,-.85)"
     />
     <use
       href={'#line-' + device}
@@ -185,17 +305,10 @@
     />
   </svg>
   <button
-    hidden={connected}
-    bind:this={socket}
-    class="port"
-    aria-label={'Connect ' + device + ' USB'}
-    onclick={attach}
-  >
-    <span></span>
-  </button>
-  <button
     bind:this={plug}
     class="usb"
+    hidden={connected && !seating && back}
+    data-jack={port}
     aria-label={(connected ? 'Disconnect ' : 'Reconnect ') + device + ' USB'}
     aria-pressed={connected}
     onpointerdown={start}
@@ -220,128 +333,101 @@
   .wire {
     position: fixed;
     inset: 0;
+    z-index: 3;
     width: 100%;
     height: 100%;
     overflow: visible;
-    pointer-events: none;
-    stroke-width: clamp(2.5px, 0.31vw, 5px);
-    stroke: #ac9e85;
+    stroke-width: clamp(2.6px, 0.32vw, 5px);
+    stroke: #a79a82;
+    stroke-linecap: round;
     filter: drop-shadow(1px 2px 1px #51372570);
+  }
+  .back .wire {
+    z-index: auto;
   }
   .hit {
     stroke: transparent;
-    stroke-width: 13px;
+    stroke-width: 12px;
     pointer-events: stroke;
     touch-action: none;
     cursor: grab;
   }
-  button {
+  .grabbed .wire {
+    z-index: 5;
+  }
+  .usb {
     position: fixed;
     left: 0;
     top: 0;
-    width: 32px;
-    height: 32px;
     display: grid;
     place-items: center;
     touch-action: none;
     transition: none;
     pointer-events: auto;
-  }
-  button[hidden] {
-    display: none;
-  }
-  .usb {
     cursor: grab;
     z-index: 4;
+  }
+  .usb[hidden] {
+    display: none;
   }
   .grabbed .usb {
     cursor: grabbing;
     z-index: 7;
   }
-  .port {
-    z-index: 4;
-  }
-  .port span {
-    width: clamp(15px, 1.56vw, 25px);
-    height: clamp(6px, 0.62vw, 10px);
-    border-radius: 2px;
-    background: #2e302d;
-    box-shadow:
-      inset 1px 2px 2px #181810,
-      0 1px 2px #fff9,
-      inset 0 -2px var(--tag);
-  }
-  .port::before {
-    content: '';
-    position: absolute;
-    inset: 2px;
-    border: 1.7px dashed var(--tag);
-    border-radius: 9px;
-    opacity: 0;
-    transition: opacity 0.2s;
-  }
-  .grabbed .port::before,
-  .port:hover::before {
-    opacity: 1;
-  }
-  .near .port {
-    background: #fff4b55c;
-    border-radius: 12px;
-    box-shadow: 0 0 22px #fffdd3;
-  }
   .usb span {
     display: block;
     position: relative;
     width: var(--size);
-    height: calc(var(--size) * 0.6);
-    border-radius: 3px 3px 4px 4px;
-    background: linear-gradient(105deg, #f6efda, #c4b99e);
+    height: calc(var(--size) * 0.64);
+    border-radius: 18% 18% 24% 24%;
+    background: linear-gradient(100deg, #e1d4b9, #fff5d9 19%, #e8dabc 57%, #c9ba9e);
     box-shadow:
-      inset 0 1px #fff,
+      inset 0 1px 1px #fff,
       inset -1px -2px 1px #968d7a,
-      0 2px 2px #392714a8;
-    transition: scale 0.18s var(--out);
+      0 2px 2px #39271480;
+    transition: opacity 0.12s;
+  }
+  .docked .usb span {
+    opacity: 0;
   }
   .usb span::before {
     content: '';
     position: absolute;
-    inset: -5% 8% 87%;
+    inset: 7% 2% 79%;
     background: var(--tag);
-    box-shadow: 0 -1px 1px #3428208a;
   }
   .usb span::after {
     content: '';
     position: absolute;
-    left: 33%;
-    top: 84%;
-    width: 34%;
-    height: 47%;
+    left: 32%;
+    top: 91%;
+    width: 36%;
+    height: 60%;
     border-radius: 0 0 2px 2px;
-    background: repeating-linear-gradient(#9f9279 0 1px, #e8dac2 1px 3px);
+    background: repeating-linear-gradient(#948972 0 1px, #e8dac2 1px 3px);
+    box-shadow: inset -1px 0 1px #7d735d;
   }
   i {
     position: absolute;
-    inset: 31% 36% 44%;
-    background: #8c8774;
-    border-radius: 1px;
+    inset: -85% 12% 98%;
+    z-index: -1;
+    border-radius: 2px 2px 0 0;
+    border: 1px solid #817c6b;
+    background: linear-gradient(100deg, #918d80, #f8f7ef 32%, #cbc6b7 71%, #a5a298);
+    transform-origin: center bottom;
+    transform: scaleY(var(--metal));
   }
-  .detached .usb span,
-  .usb:hover span {
-    scale: 1.16;
-  }
-  .detached .usb span::before {
-    inset: -83% 12% 95%;
-    background: linear-gradient(95deg, #908873, #f6f6ed, #c0c4c3 65%, #8d8d82);
-    border-radius: 1px;
-  }
-  .detached i {
-    inset: -58% 29% 138%;
+  i::before {
+    content: '';
+    position: absolute;
+    inset: 27% 20% 43%;
     background: linear-gradient(90deg, #57554c 0 28%, transparent 28% 72%, #57554c 72%);
   }
-  .detached .wire {
-    z-index: 3;
+  .grabbed span,
+  .detached span {
+    filter: drop-shadow(2px 4px 2px #36291850);
   }
-  .grabbed .wire {
-    z-index: 5;
+  .grabbed span {
+    filter: drop-shadow(4px 7px 4px #36291850);
   }
 </style>

@@ -1,41 +1,81 @@
 <script lang="ts">
-  import { onDestroy } from 'svelte';
+  import { onMount, onDestroy } from 'svelte';
   import { play } from './sound.svelte';
-  import { clamp, project } from './camera';
+  import { clamp, project, mix, smooth } from './camera';
+  import { paperPoint, writeNote } from './case';
   import type { Pose } from './workstation';
 
-  let { active }: { active: boolean } = $props();
+  let { active, change }: { active: boolean; change: (opacity: number) => void } = $props();
   let note: HTMLButtonElement;
-  let base = '',
-    loose = '',
-    fade: Animation | undefined;
-  let pan = 0;
-  let hand: { id: number; x: number; y: number; size: number } | undefined;
+  let sheet: HTMLCanvasElement;
+  let hand: { id: number; x: number; y: number } | undefined;
+  let frame = 0;
+  let flight: Animation | undefined;
   let flying = $state(false),
     peeled = $state(false);
   let pulled = false;
+  let side = 100,
+    pan = 0;
+  let matrix = [1, 0, 0, 1, 0, 0];
+  let loose = '';
+  let mesh = true;
   const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+  onMount(() => {
+    writeNote(sheet);
+    document.fonts
+      .load('600 32px Caveat')
+      .then(() => {
+        if (sheet?.isConnected) writeNote(sheet);
+      })
+      .catch(() => {});
+  });
 
-  export function place(p: Pose, unit: number, zoom: number) {
-    const side = project(p, 0.496, 0.385, 0.188);
-    const w = clamp(unit * 0.34, 56, 114);
-    const squeeze = clamp(0.98 + Math.sin(-p.yaw) * 0.35, 0.88, 1.11);
-    const x = clamp(side.x, 0, innerWidth - w * 0.9);
-    const tilt = clamp(-Math.sin(-p.yaw) * 0.3, -0.2, 0.11);
-    base =
-      'translate(' + x + 'px,' + side.y + 'px) skewY(' + tilt + 'rad) scaleX(' + squeeze + ') rotate(5deg)';
-    note.style.width = w + 'px';
-    note.hidden = zoom > 0.28 || (!hand && !flying && (p.yaw > 0.12 || Math.cos(p.yaw) < -0.5));
-    note.style.opacity = String(clamp(1 - zoom / 0.28));
-    if (!hand && !flying) note.style.transform = base;
-    pan = clamp((x / innerWidth) * 2 - 1, -1, 1);
+  function attach() {
+    note.style.transform = 'matrix(' + matrix.join(',') + ')';
+    if (!frame) sheet.style.opacity = mesh ? '0' : '1';
   }
+  export function place(p: Pose, model: boolean) {
+    mesh = model;
+    const origin = project(p, ...paperPoint(0.5, 0.5));
+    const l = project(p, ...paperPoint(0, 0)),
+      r = project(p, ...paperPoint(1, 0));
+    const bottom = project(p, ...paperPoint(0, 1));
+    const a = (r.x - l.x) / 120,
+      b = (r.y - l.y) / 120;
+    const c = (bottom.x - l.x) / 120,
+      d = (bottom.y - l.y) / 120;
+    matrix = [a, b, c, d, origin.x - 60, origin.y - 60];
+    side = clamp(p.sx * 0.43, 72, 164);
+    pan = clamp((origin.x / innerWidth) * 2 - 1, -1, 1);
+    if (hand || flying) return;
+    note.hidden = active || a * d - b * c <= 0;
+    attach();
+  }
+
   function grab(e: PointerEvent) {
-    if (flying || hand || e.button !== 0) return;
+    if (flying || hand || frame || e.button !== 0) return;
     note.setPointerCapture(e.pointerId);
-    hand = { id: e.pointerId, x: e.clientX, y: e.clientY, size: note.offsetWidth };
+    hand = { id: e.pointerId, x: e.clientX, y: e.clientY };
     pulled = false;
-    loose = base;
+  }
+
+  function lift(dx: number, dy: number, t: number) {
+    const [a, b, c, d, x, y] = matrix;
+    const s = side / 120;
+    const angle = clamp(dx * 0.004 + dy * 0.006, -0.32, 0.32);
+    const ax = Math.cos(angle) * s,
+      ay = Math.sin(angle) * s;
+    loose =
+      'matrix(' +
+      [mix(a, ax, t), mix(b, ay, t), mix(c, -ay, t), mix(d, ax, t), x + dx, y + dy].join(',') +
+      ')';
+    note.style.transform = loose;
+    sheet.style.opacity = '1';
+    if (!peeled) {
+      play('peel', pan);
+      peeled = true;
+      change(0);
+    }
   }
   function pull(e: PointerEvent) {
     if (hand?.id !== e.pointerId) return;
@@ -43,79 +83,67 @@
       dy = e.clientY - hand.y;
     const dist = Math.hypot(dx, dy);
     if (dist < 3 && !pulled) return;
-    if (!pulled) play('peel', pan);
     pulled = true;
-    peeled = true;
-    const t = clamp(dist / (hand.size * 0.56));
-    loose =
-      'translate(' +
-      dx +
-      'px,' +
-      dy +
-      'px) ' +
-      base +
-      ' rotate(' +
-      clamp(dx * 0.08 + dy * 0.12, -28, 32) +
-      'deg) scale(' +
-      (1 + 0.13 * t) +
-      ')';
-    note.style.transform = loose;
+    const t = clamp(dist / (side * 0.55));
+    lift(dx, dy, smooth(t));
     if (t === 1) fly(Math.sign(dx) || 1);
+  }
+  function restore() {
+    peeled = false;
+    flying = false;
+    attach();
+    const start = performance.now();
+    function fade(now: number) {
+      const t = smooth((now - start - (reduced() ? 0 : 540)) / (reduced() ? 100 : 510));
+      if (!mesh) sheet.style.opacity = String(t);
+      change(t);
+      if (t < 1) frame = requestAnimationFrame(fade);
+      else frame = 0;
+    }
+    if (!mesh) sheet.style.opacity = '0';
+    frame = requestAnimationFrame(fade);
   }
   function fly(sign = 1) {
     if (flying || active) return;
     flying = true;
-    peeled = true;
     hand = undefined;
     play('paper', pan);
-    const origin = loose || base;
     const rest = reduced();
-    const path = (dx: number, dy: number, r: number, flip: number) =>
+    const at = (x: number, y: number, r: number, flip: number) =>
       'translate(' +
-      dx * sign +
+      x * sign +
       'px,' +
-      dy +
+      y +
       'px) ' +
-      origin +
+      loose +
       ' perspective(420px) rotate(' +
       r * sign +
       'deg) rotateX(' +
       flip +
       'deg)';
-    const animation = note.animate(
+    flight = note.animate(
       rest
         ? [{ opacity: 1 }, { opacity: 0 }]
         : [
-            { transform: origin, opacity: 1 },
-            { transform: path(46, -29, 17, 40), offset: 0.24, opacity: 1 },
-            { transform: path(95, 19, 49, -28), offset: 0.47, opacity: 0.94 },
-            { transform: path(86, 73, 74, 46), offset: 0.68, opacity: 0.68 },
-            { transform: path(150, 179, 122, -68), opacity: 0 },
+            { transform: loose, opacity: 1 },
+            { transform: at(46, -29, 17, 40), offset: 0.24, opacity: 1 },
+            { transform: at(95, 19, 49, -28), offset: 0.47, opacity: 0.94 },
+            { transform: at(86, 73, 74, 46), offset: 0.68, opacity: 0.68 },
+            { transform: at(150, 179, 122, -68), opacity: 0 },
           ],
-      { duration: rest ? 140 : 1060, fill: 'forwards', easing: 'cubic-bezier(.28,.35,.38,1)' },
+      { duration: rest ? 140 : 1060, easing: 'cubic-bezier(.28,.35,.38,1)' },
     );
-    fade = animation;
-    animation.onfinish = () => {
-      note.style.transform = base;
-      peeled = false;
-      animation.cancel();
-      fade = note.animate([{ opacity: 0 }, { opacity: 1 }], {
-        duration: rest ? 130 : 540,
-        delay: rest ? 30 : 640,
-        fill: 'backwards',
-      });
-      fade.onfinish = () => {
-        flying = false;
-        note.style.transform = base;
-      };
-    };
+    flight.onfinish = restore;
   }
   function end(e: PointerEvent) {
     if (hand?.id !== e.pointerId) return;
     hand = undefined;
     if (pulled) fly();
   }
-  onDestroy(() => fade?.cancel());
+  onDestroy(() => {
+    flight?.cancel();
+    if (frame) cancelAnimationFrame(frame);
+  });
 </script>
 
 <button
@@ -129,67 +157,43 @@
   onpointercancel={end}
   onlostpointercapture={end}
   onclick={(e) => {
-    if (e.detail && pulled) return;
-    loose = base;
-    play('peel', pan);
+    if ((e.detail && pulled) || flying || frame) return;
+    const previous = note.style.transform;
+    lift(0, 0, 1);
     fly();
+    if (!reduced() && flight) flight.effect?.updateTiming({ delay: 150 });
+    if (!reduced())
+      note.animate([{ transform: previous }, { transform: loose }], { duration: 150, easing: 'ease-out' });
   }}
 >
-  <span>
-    Always<br />trying new<br />things!
-    <svg viewBox="0 0 30 13"><path d="M1 7Q11 2 28 2M9 10Q24 6 26 7" /></svg>
-  </span>
+  <canvas bind:this={sheet} width="384" height="384" aria-hidden="true"></canvas>
 </button>
 
 <style>
   .note {
-    pointer-events: auto;
     position: absolute;
-    left: 0;
     top: 0;
+    left: 0;
+    width: 120px;
+    height: 120px;
+    pointer-events: auto;
     touch-action: none;
     cursor: grab;
-    transform-origin: 0 5%;
     transition: none;
-    aspect-ratio: 1.03;
-    container-type: inline-size;
-    filter: drop-shadow(2px 4px 2px #3a2a1338);
-    color: #43412c;
+    transform-origin: center;
   }
   .note[inert] {
     pointer-events: none;
   }
-  .note.peeled {
+  .peeled {
     cursor: grabbing;
     z-index: 3;
-    filter: drop-shadow(6px 12px 9px #3a2a1344);
+    filter: drop-shadow(5px 9px 7px #362d1a44);
   }
-  .note span {
-    position: absolute;
-    inset: 0;
-    padding: 10% 1% 2%;
-    font:
-      600 max(12px, 19.5cqw)/0.95 Caveat,
-      cursive;
-    background: linear-gradient(178deg, #efd678, #f8e48e 13%, #ffec98 20%, #ffed9a 81%, #fff2aa 94%, #ffdb72);
-    box-shadow: inset 0 1px #fff9;
-    clip-path: polygon(0 0, 100% 0, 98% 88%, 92% 96%, 80% 99%, 2% 100%);
-    transition: transform 0.25s var(--out);
-    transform-origin: top left;
-  }
-  .note:hover span,
-  .note.peeled span {
-    transform: perspective(440px) rotateX(18deg) rotateZ(-4deg);
-  }
-  .note.flying span {
-    transform: none;
-  }
-  .note svg {
+  canvas {
     display: block;
-    width: 38%;
-    height: auto;
-    margin: -3% auto;
-    stroke: #b85c38;
-    stroke-width: 1.5;
+    width: 100%;
+    height: 100%;
+    clip-path: polygon(0 0, 100% 0, 100% 91%, 94% 99%, 0 100%);
   }
 </style>

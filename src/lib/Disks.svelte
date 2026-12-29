@@ -18,7 +18,9 @@
         if (e.pointerType === 'mouse') play('tick');
       }}
     >
-      <span class="eject"><svg viewBox="0 0 24 24"><path d="M3 14h18L12 4zM4 19h16" /></svg>Eject</span>
+      <span class="eject" aria-hidden="true">
+        <svg viewBox="0 0 24 24"><path d="M3 14h18L12 4zM4 19h16" /></svg>Eject
+      </span>
       <span class="disk">
         <span class="shutter"></span>
         <span class="paper"><Icon name={disk} /><span>{disk}</span></span>
@@ -53,13 +55,14 @@
   button[data-disk='Arcade'] {
     --angle: -4deg;
   }
-  .eject {
-    display: none;
-  }
-  .mounted .disk {
+  .mounted .disk,
+  :global(.transferring) .disk {
     visibility: hidden;
   }
-  .mounted .eject {
+  .eject {
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.36s ease-in;
     position: absolute;
     inset: 10% 8%;
     display: grid;
@@ -75,10 +78,14 @@
       sans-serif;
     color: #53391f;
   }
+  .mounted .eject {
+    opacity: 1;
+    transition: opacity 0.52s ease-out;
+  }
   .mounted:hover .eject {
     background: #ffeac780;
   }
-  .mounted .eject svg {
+  .eject svg {
     width: 1.25em;
     height: 1.25em;
     fill: currentColor;

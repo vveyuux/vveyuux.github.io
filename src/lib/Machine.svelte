@@ -5,6 +5,7 @@
   import { Spring, clamp, glassMatrix, mix, project, smooth, tube } from './camera';
   import type { Pose } from './workstation';
   import { startRenderer } from './renderer';
+  import { restingYaw, restingPitch } from './case';
 
   import Note from './Note.svelte';
   import Duck from './Duck.svelte';
@@ -16,7 +17,8 @@
     active = $bindable(false),
     mounted = $bindable(null),
     missing = false,
-  }: { active?: boolean; mounted?: Disk | null; missing?: boolean } = $props();
+    settled = $bindable(false),
+  }: { active?: boolean; mounted?: Disk | null; missing?: boolean; settled?: boolean } = $props();
   let stage: HTMLDivElement;
   let canvas: HTMLCanvasElement;
   let glass: HTMLDivElement;
@@ -52,8 +54,8 @@
   let machine: ReturnType<typeof startRenderer> = null;
   let progress = 0,
     previous = 0,
-    frame = 0,
-    entrance = 1;
+    frame = 0;
+  let paper = 1;
   let width = 0,
     height = 0,
     cx = 0,
@@ -126,11 +128,9 @@
     previous = now;
     if (reduced) {
       progress = Number(active);
-      entrance = 1;
       for (const s of springs) s.reset(s.target);
     } else {
       progress = clamp(progress + (active ? dt / 0.99 : -dt / 0.84));
-      entrance = clamp(entrance + dt / 1.18);
       for (const s of springs) s.tick(dt);
     }
 
@@ -139,23 +139,24 @@
     const rest = 1 - smooth(progress / 0.85);
     const align = smooth((progress - 0.22) / 0.53);
     const zoom = smooth((progress - 0.13) / 0.82);
-    const intro = 1 - smooth((entrance - 0.12) / 0.88);
     const homeX = cx + tx.value;
     const homeY = cy + ty.value - lift.value * unit;
     const locate = smooth(progress / 0.68);
-    const size = unit * (1 - 0.08 * intro + 0.08 * lift.value);
+    const size = unit * (1 + 0.08 * lift.value);
     const sx = size * Math.pow(sw / (tube.width * size), zoom);
     const sy = size * Math.pow(sh / (tube.height * size), zoom);
     const p: Pose = {
-      x: mix(homeX + intro * unit * 0.055, width * 0.5, locate),
-      y: mix(homeY - 0.1 * unit * intro, height * 0.5, locate) + sy * tube.y * zoom,
+      x: mix(homeX, width * 0.5, locate),
+      y: mix(homeY, height * 0.5, locate) + sy * tube.y * zoom,
       sx,
       sy,
-      yaw: (-0.33 + yaw.value) * (1 - align) * (1 - intro),
-      pitch: (0.18 + pitch.value) * (1 - align) * (1 - intro),
+      yaw: (restingYaw + yaw.value) * (1 - align),
+      pitch: (restingPitch + pitch.value) * (1 - align),
       bounce: bounce.value,
       on: powered,
       perched,
+      paper: missing ? 0 : paper,
+      ...(peripherals?.plugs() ?? { keyboard: -1, mouse: -1 }),
     };
 
     const scale = ' scale(' + sx / 200 + ',' + sy / 200 + ')';
@@ -165,23 +166,32 @@
       bounce: p.bounce,
       on: p.on,
       perched,
+      paper: p.paper,
+      keyboard: p.keyboard,
+      mouse: p.mouse,
       closeUp: progress >= 0.75,
     });
+    if (!settled && (pose || !machine || machine.failed)) settled = true;
     if (pose && !(progress >= 0.75 && (pose.yaw || pose.pitch))) {
-      if (!poster.hidden && !drag && !reduced) {
-        yaw.value = 0.33;
-        pitch.value = -0.18;
-      }
       poster.hidden = true;
       canvas.hidden = false;
       canvas.style.transform = translate(p.x - sx * 0.75, p.y - sy * 1.25) + scale;
       p.yaw = pose.yaw;
       p.pitch = pose.pitch;
     } else {
-      p.yaw = p.pitch = 0;
+      const frontal = progress > 0.32;
+      p.yaw = frontal ? 0 : restingYaw;
+      p.pitch = frontal ? 0 : restingPitch;
       poster.hidden = false;
       canvas.hidden = true;
-      poster.style.transform = translate(p.x - sx * 0.53, p.y - sy * 0.96) + scale;
+      const image = frontal ? '/assets/station.webp' : '/assets/case.webp';
+      if (poster.getAttribute('src') !== image) {
+        poster.src = image;
+        poster.width = frontal ? 212 : 300;
+        poster.height = frontal ? 332 : 450;
+      }
+      poster.style.transform =
+        translate(p.x - sx * (frontal ? 0.53 : 0.75), p.y - sy * (frontal ? 0.96 : 1.25)) + scale;
     }
     glass.style.transform = glassMatrix(p, sw, sh);
     glass.style.opacity = String(smooth((Math.cos(p.yaw) - 0.18) / 0.3));
@@ -192,16 +202,16 @@
       ' scale(' +
       unit / 150 +
       ')';
-    shadow.style.opacity = String((1 - intro) * rest * (1 - lift.value * 3));
+    shadow.style.opacity = String(rest * (1 - lift.value * 3));
 
     const hitSize = size * 1.16;
     trigger.style.transform = translate(p.x - hitSize * 0.5, p.y - size * 0.62);
     trigger.style.width = hitSize + 'px';
     trigger.style.height = size * 1.32 + 'px';
     const bird = project(p, -0.224, 0.778, 0.11);
-    note?.place(p, unit, progress);
+    note?.place(p, !canvas.hidden);
     toy.place(bird.x, bird.y, size, canvas.hidden || !pose?.perched);
-    if (!progress) peripherals?.connect(p, !!drag && !drag.rotate && didDrag, unit);
+    if (!progress) peripherals?.connect(p, !!drag && !drag.rotate && didDrag, unit, !canvas.hidden);
     tip.style.transform = translate(homeX, homeY - unit * 1.02) + ' translate(-50%,-100%)';
     slot = project(p, 0.179, -0.337, 0.44);
     const slotWidth = size * 0.39 * Math.max(0.15, Math.cos(p.yaw));
@@ -241,13 +251,10 @@
       endY,
     ].join(' ');
     line.setAttribute('d', path);
-    const cableOpacity = String(smooth((entrance - 0.27) / 0.31) * (1 - smooth(progress / 0.37)));
+    const cableOpacity = String(1 - smooth(progress / 0.37));
     cable.style.opacity = plug.style.opacity = wall.style.opacity = cableOpacity;
     plug.style.transform = translate(x - 26, y - 26) + ' rotate(' + turn + 'rad)';
-    frame =
-      progress !== Number(active) || entrance < 1 || springs.some((s) => s.moving)
-        ? requestAnimationFrame(draw)
-        : 0;
+    frame = progress !== Number(active) || springs.some((s) => s.moving) ? requestAnimationFrame(draw) : 0;
   }
 
   function start(e: PointerEvent) {
@@ -484,9 +491,9 @@
     if (reduced) return;
     const motion = moveDisk(source, drive, slot, unit, out);
     flying = motion;
-    source.style.opacity = '0';
+    source.classList.add('transferring');
     await motion.finished;
-    source.style.opacity = '';
+    source.classList.remove('transferring');
     motion.remove();
     flying = undefined;
   }
@@ -516,7 +523,6 @@
     const same = mounted === file;
     if (!same) prepareDesktop();
     if (launch) {
-      entrance = 1;
       measure();
       await new Promise(requestAnimationFrame);
       if (!stage?.isConnected) return;
@@ -566,18 +572,10 @@
 
   function keyboard(e: KeyboardEvent) {
     if (!active) {
-      if (e.key.length !== 1 && e.target instanceof Element && e.target.closest('.lighting')) return;
-      if (missing || e.metaKey || e.ctrlKey || e.altKey || e.repeat || e.defaultPrevented) return;
-      if (e.key === 'Escape' && mounted) {
-        eject();
+      if (e.key !== 'Escape' || !mounted || (e.target instanceof Element && e.target.closest('.lighting')))
         return;
-      }
-      if ((e.key === 'Enter' || e.key === ' ') && (e.target as Element).closest('button,a')) return;
-      if (
-        e.key.length === 1 ||
-        ['Enter', 'Shift', 'Backspace', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ArrowUp'].includes(e.key)
-      )
-        peripherals?.type(e.key, e.code || e.key);
+      if (missing || e.metaKey || e.ctrlKey || e.altKey || e.repeat || e.defaultPrevented) return;
+      eject();
       return;
     }
     if (e.key === 'Escape') {
@@ -607,7 +605,6 @@
     wake();
     pref.addEventListener('change', motion);
     let alive = true;
-    entrance = pref.matches ? 1 : 0;
     const observer = new ResizeObserver(measure);
     observer.observe(stage);
     tick().then(() => {
@@ -663,17 +660,6 @@
   ]}
   bind:this={stage}
 >
-  {#if !ready}
-    <img
-      draggable="false"
-      class="still"
-      src="/assets/station.webp"
-      width="212"
-      height="332"
-      fetchpriority="high"
-      alt=""
-    />
-  {/if}
   <button
     class="socket"
     bind:this={wall}
@@ -725,10 +711,10 @@
     <div class="shadow" bind:this={shadow}></div>
     <canvas bind:this={canvas} aria-hidden="true"></canvas>
     <img
-      src="/assets/station.webp"
+      src="/assets/case.webp"
       alt=""
-      width="212"
-      height="332"
+      width="300"
+      height="450"
       fetchpriority="high"
       draggable="false"
       class="poster"
@@ -813,7 +799,14 @@
     >
       <span class="disk-edge"></span>
     </button>
-    {#if !missing}<Note bind:this={note} {active} />{/if}
+    {#if !missing}<Note
+        bind:this={note}
+        {active}
+        change={(opacity) => {
+          paper = opacity;
+          request();
+        }}
+      />{/if}
     <Duck bind:this={toy} bind:perched {active} {quack} invalidate={request} />
     <span class="sr-only" aria-live="polite">
       {!powered
@@ -870,6 +863,7 @@
 {#if !missing}<Peripherals
     bind:this={peripherals}
     {active}
+    invalidate={request}
     input={peripheralInput}
     select={selectPreview}
   />{/if}
@@ -949,15 +943,16 @@
     height: 100%;
     pointer-events: none;
   }
-  .still {
+  .scene:not(.ready) .space {
     position: absolute;
+    visibility: hidden;
+  }
+  .scene:not(.ready) .poster {
     left: 50%;
-    top: 0;
     visibility: visible;
-    width: calc(1.06 * var(--unit));
+    width: calc(1.5 * var(--unit));
     height: auto;
-    transform-origin: center;
-    transform: translate(-44.8%, -6.2%) scale(0.92);
+    transform: translate(-50%, -13.7778%);
   }
   canvas {
     position: absolute;
@@ -966,12 +961,6 @@
     width: 300px;
     height: 450px;
     transform-origin: 0 0;
-  }
-  .space {
-    visibility: hidden;
-  }
-  .ready .space {
-    visibility: visible;
   }
   .cover {
     background: radial-gradient(ellipse at 36% 0, #fff5e0, #ded5c3 90%);
@@ -1475,12 +1464,6 @@
   @media (max-height: 620px) {
     .scene {
       --unit: 104px;
-    }
-  }
-  @media (prefers-reduced-motion: reduce), (scripting: none) {
-    .still {
-      position: absolute;
-      transform: translate(-50%, -1.2%);
     }
   }
   @media (prefers-reduced-motion: reduce) {

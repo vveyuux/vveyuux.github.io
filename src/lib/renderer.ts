@@ -48,6 +48,9 @@ export function startRenderer(canvas: HTMLCanvasElement, invalidate: () => void)
         current.on !== target.on ||
         current.perched !== target.perched ||
         current.bounce !== target.bounce ||
+        current.keyboard !== target.keyboard ||
+        current.mouse !== target.mouse ||
+        current.paper !== target.paper ||
         current.closeUp !== target.closeUp)
     ) {
       busy = true;
@@ -55,5 +58,11 @@ export function startRenderer(canvas: HTMLCanvasElement, invalidate: () => void)
     }
     return current;
   };
-  return { render, dispose };
+  return {
+    render,
+    dispose,
+    get failed() {
+      return stopped;
+    },
+  };
 }

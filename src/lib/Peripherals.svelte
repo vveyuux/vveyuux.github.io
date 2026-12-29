@@ -3,13 +3,19 @@
   import { play, slide, stopSlide } from './sound.svelte';
   import USB from './USB.svelte';
   import type { Pose } from './workstation';
-  import { clamp } from './camera';
+  import { clamp, project } from './camera';
+  import { sockets, jackY, jackZ } from './case';
   let {
     active,
+    invalidate,
     input,
     select,
-  }: { active: boolean; select: () => void; input: (dx?: number, dy?: number, click?: boolean) => boolean } =
-    $props();
+  }: {
+    active: boolean;
+    invalidate: () => void;
+    select: () => void;
+    input: (dx?: number, dy?: number, click?: boolean) => boolean;
+  } = $props();
   const legend: Record<string, string> = {
     Esc: '',
     Control: 'Ctrl',
@@ -23,7 +29,9 @@
     ArrowDown: '↓',
     ArrowLeft: '←',
     ArrowRight: '→',
-    '◯': '',
+    Insert: '',
+    Delete: '',
+    PrintScreen: '⌘',
   };
   const thai = [
     '',
@@ -74,23 +82,72 @@
   ];
   const thaiFor = (name: string) =>
     thai[" 1234567890-=QWERTYUIOP[]ASDFGHJKL;'ZXCVBNM,./".indexOf(name)] ?? '';
+  const faces: Record<string, string> = {
+    Escape: 'Esc',
+    Backquote: '`',
+    Minus: '-',
+    Equal: '=',
+    BracketLeft: '[',
+    BracketRight: ']',
+    Backslash: '\\',
+    Semicolon: ';',
+    Quote: "'",
+    Comma: ',',
+    Period: '.',
+    Slash: '/',
+    ShiftLeft: 'Shift',
+    ShiftRight: 'Shift',
+    MetaLeft: 'Meta',
+    MetaRight: 'Meta',
+    ControlLeft: 'Control',
+    ControlRight: 'Control',
+    AltLeft: 'Alt',
+  };
   const rows = [
-    'Esc F1 F2 F3 F4 F5 F6 F7 F8 F9 F10 F11 F12 ⌘ ◯ ◯',
-    '` 1 2 3 4 5 6 7 8 9 0 - = Backspace:2 PageUp',
-    'Tab:1.5 Q W E R T Y U I O P [ ] \\:1.5 PageDown',
-    "CapsLock:1.77 A S D F G H J K L ; ' Enter:2.23 Home",
-    'Shift:2.29 Z X C V B N M , . / Shift:1.71 ArrowUp End',
-    'Control:1.25 Alt:1.25 Meta:1.25 Space:6.25 Meta Fn Control ArrowLeft ArrowDown ArrowRight',
+    'Escape F1 F2 F3 F4 F5 F6 F7 F8 F9 F10 F11 F12 PrintScreen Insert Delete',
+    'Backquote Digit1 Digit2 Digit3 Digit4 Digit5 Digit6 Digit7 Digit8 Digit9 Digit0 Minus Equal Backspace:2 PageUp',
+    'Tab:1.5 KeyQ KeyW KeyE KeyR KeyT KeyY KeyU KeyI KeyO KeyP BracketLeft BracketRight Backslash:1.5 PageDown',
+    'CapsLock:1.77 KeyA KeyS KeyD KeyF KeyG KeyH KeyJ KeyK KeyL Semicolon Quote Enter:2.23 Home',
+    'ShiftLeft:2.29 KeyZ KeyX KeyC KeyV KeyB KeyN KeyM Comma Period Slash ShiftRight:1.71 ArrowUp End',
+    'ControlLeft:1.25 AltLeft:1.25 MetaLeft:1.25 Space:6.25 MetaRight Fn ControlRight ArrowLeft ArrowDown ArrowRight',
   ].map((row) =>
     row.split(' ').map((item) => {
-      const [name, width] = item.split(':');
-      return { name, label: legend[name] ?? name, sub: thaiFor(name), width: Number(width) || 1 };
+      const [code, width] = item.split(':');
+      const name = faces[code] ?? code.replace(/^(Key|Digit)/, '');
+      return { code, name, label: legend[name] ?? name, sub: thaiFor(name), width: Number(width) || 1 };
     }),
   );
-  let kb = $state(true),
-    ms = $state(true);
+  let kb = $state(0),
+    ms = $state(2);
   let keyboardCable: USB, mouseCable: USB;
-  let location: { p: Pose; moving: boolean; unit: number } | undefined;
+  let closest = $state(-1),
+    held = $state(false);
+  let lastPort = $state('keyboard');
+  let front = $state(true);
+  let ports = $state<HTMLButtonElement[]>([]);
+  let location: { p: Pose; moving: boolean; unit: number; model: boolean } | undefined;
+  function aim(index: number, dragging: boolean) {
+    closest = index;
+    held = dragging;
+  }
+  function update(device: string, index: number) {
+    if (device === 'keyboard') kb = index;
+    else ms = index;
+    if (index < 0) lastPort = device;
+    invalidate();
+  }
+  function deviceFor(i: number) {
+    if (kb < 0 && ms < 0) return i === 0 ? 'keyboard' : i === 2 ? 'mouse' : lastPort;
+    return kb < 0 ? 'keyboard' : 'mouse';
+  }
+  function insert(i: number) {
+    if (i === kb || i === ms) return;
+    if (deviceFor(i) === 'keyboard') keyboardCable.attach(i);
+    else mouseCable.attach(i);
+  }
+  export function plugs() {
+    return { keyboard: keyboardCable?.socket() ?? kb, mouse: mouseCable?.socket() ?? ms };
+  }
   let keys: HTMLButtonElement;
   let jack: HTMLSpanElement;
   let mouseJack: HTMLSpanElement;
@@ -107,14 +164,32 @@
     | undefined;
   let keyPort = { x: 0, y: 0 };
 
-  export function connect(p: Pose, moving: boolean, unit: number) {
-    location = { p, moving, unit };
+  export function connect(p: Pose, moving: boolean, unit: number, model: boolean) {
+    location = { p, moving, unit, model };
     if (!baseline) return;
-    keyboardCable?.locate(p, keyPort, moving, unit);
-    mouseCable?.locate(p, { x: mx + offsetX, y: my + offsetY }, moving, unit);
+    const cos = Math.cos(p.yaw);
+    const shear = -Math.sin(p.pitch) * Math.sin(p.yaw);
+    front = cos > 0;
+    ports.forEach((port, i) => {
+      const c = project(p, sockets[i], jackY, jackZ + 0.012);
+      const w = clamp(unit * 0.2, 24, 48);
+      port.style.width = w + 'px';
+      port.style.height = clamp(unit * 0.14, 21, 38) + 'px';
+      port.style.setProperty('--hole', clamp(unit * 0.174, 18, 55) + 'px');
+      port.style.transform =
+        'translate(' +
+        c.x +
+        'px,' +
+        c.y +
+        'px) translate(-50%,-50%) matrix(' +
+        [cos, shear, 0, Math.cos(p.pitch), 0, 0].join(',') +
+        ')';
+    });
+    keyboardCable?.locate(p, keyPort, moving, unit, model);
+    mouseCable?.locate(p, { x: mx + offsetX, y: my + offsetY }, moving, unit, model);
   }
   function point(dx: number, dy: number, click = false) {
-    return ms && input(dx, dy, click);
+    return ms >= 0 && input(dx, dy, click);
   }
   function measure() {
     const keyboard = keys.getBoundingClientRect();
@@ -148,7 +223,7 @@
     offsetX = clamp(x, baseline.minX, baseline.maxX);
     offsetY = clamp(y, baseline.minY, baseline.maxY);
     mouse.style.translate = offsetX + 'px ' + offsetY + 'px';
-    if (location) connect(location.p, location.moving, location.unit);
+    if (location) connect(location.p, location.moving, location.unit, location.model);
   }
   function press(e: PointerEvent) {
     if (drag || e.button !== 0) return;
@@ -187,7 +262,7 @@
     pressing = false;
     stopSlide();
     play('release', (e.clientX / innerWidth) * 2 - 1);
-    if (tap && ms) select();
+    if (tap && ms >= 0) select();
   }
 
   let popup: HTMLSpanElement;
@@ -210,16 +285,25 @@
     const pan = (keyPort.x / innerWidth) * 2 - 1;
     const time = performance.now();
     showKey(key);
+    for (const animation of key.getAnimations()) animation.cancel();
     key.classList.add('pressed');
     play(wide ? 'wide' : 'key', pan);
-    if (kb) input();
+    if (kb >= 0) input();
     function up() {
       key.classList.remove('pressed');
       if (preview === key) {
         popup.classList.remove('visible');
         preview = undefined;
       }
-      const remaining = 56 - (performance.now() - time);
+      const elapsed = performance.now() - time;
+      if (elapsed < 72 && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        const depressed = { translate: '0 2px', filter: 'brightness(.79)' };
+        key.animate(
+          [depressed, { ...depressed, offset: 0.38 }, { translate: '0 0', filter: 'brightness(1)' }],
+          { duration: 150 - elapsed, easing: 'ease-out' },
+        );
+      }
+      const remaining = 56 - elapsed;
       const finish = () => play(wide ? 'wideUp' : 'keyUp', pan);
       if (remaining > 0) setTimeout(finish, remaining);
       else finish();
@@ -240,14 +324,57 @@
   function releaseKey(e: PointerEvent) {
     keyUp(String(e.pointerId));
   }
-  export function type(value: string, id?: string) {
-    const code = id?.replace(/^(Key|Digit)/, '') || value;
-    const name = value === ' ' ? 'Space' : code.length === 1 ? code.toUpperCase() : value;
-    const key = Array.from(keys.querySelectorAll('i')).find((k) => k.dataset.key === name);
+  const aliases: Record<string, string> = {
+    AltRight: 'AltLeft',
+    OSLeft: 'MetaLeft',
+    OSRight: 'MetaRight',
+    ContextMenu: 'Fn',
+    IntlBackslash: 'Backslash',
+    IntlYen: 'Backslash',
+    NumpadEnter: 'Enter',
+    NumpadDivide: 'Slash',
+    NumpadDecimal: 'Period',
+    NumpadAdd: 'Equal',
+    NumpadSubtract: 'Minus',
+    NumpadMultiply: 'Digit8',
+    AudioVolumeMute: 'F10',
+    AudioVolumeDown: 'F11',
+    AudioVolumeUp: 'F12',
+    MediaPlayPause: 'F8',
+    MediaTrackPrevious: 'F7',
+    MediaTrackNext: 'F9',
+    Shift: 'ShiftLeft',
+    Control: 'ControlLeft',
+    Meta: 'MetaLeft',
+    Alt: 'AltLeft',
+    ' ': 'Space',
+    Esc: 'Escape',
+    F13: 'PrintScreen',
+    F14: 'Insert',
+    F15: 'Delete',
+  };
+  const codeFor = (e: KeyboardEvent) => (e.code && e.code !== 'Unidentified' ? e.code : e.key);
+  function hardwareKey(e: KeyboardEvent) {
+    if (active || !keys) return;
+    if (e.target === keys && (e.key === 'Enter' || e.key === ' ')) e.preventDefault();
+    if (e.repeat) return;
+    const id = codeFor(e);
+    const code = aliases[id] ?? id.replace(/^Numpad([0-9])$/, 'Digit$1');
+    const key = keyByCode.get(code) ?? keyByName.get(e.key.toUpperCase());
     if (key) keyDown(key, id);
-    else if (kb) input();
+  }
+  const keyByCode = new Map<string, HTMLElement>(),
+    keyByName = new Map<string, HTMLElement>();
+  function hardwareRelease(e: KeyboardEvent) {
+    keyUp(codeFor(e));
+    if (e.key === 'Meta')
+      for (const key of down.keys()) if (key.startsWith('Key') || key.startsWith('Digit')) keyUp(key);
   }
   onMount(() => {
+    for (const cap of keys.querySelectorAll('i')) {
+      keyByCode.set(cap.dataset.code!, cap);
+      keyByName.set(cap.dataset.key!.toUpperCase(), cap);
+    }
     const watch = new ResizeObserver(measure);
     watch.observe(keys);
     watch.observe(mouse);
@@ -262,14 +389,43 @@
 <svelte:window
   onresize={measure}
   onscroll={measure}
-  onkeyup={(e) => keyUp(e.code || e.key)}
+  onkeydown={hardwareKey}
+  onkeyup={hardwareRelease}
   onblur={() => {
     for (const id of down.keys()) keyUp(id);
   }}
 />
 <div class="hardware" inert={active}>
-  <USB device="keyboard" bind:this={keyboardCable} bind:connected={kb} />
-  <USB device="mouse" bind:this={mouseCable} bind:connected={ms} />
+  {#each sockets as _, i}
+    <button
+      class={['port', { held, near: closest === i }]}
+      data-port={i}
+      hidden={!front || i === ms || i === kb || (kb >= 0 && ms >= 0)}
+      bind:this={ports[i]}
+      aria-label={'Connect ' + deviceFor(i) + ' to USB ' + (i + 1)}
+      onclick={() => insert(i)}
+    >
+      <span></span>
+    </button>
+  {/each}
+  <USB
+    device="keyboard"
+    bind:this={keyboardCable}
+    port={kb}
+    other={() => ms}
+    update={(index) => update('keyboard', index)}
+    {aim}
+    {invalidate}
+  />
+  <USB
+    device="mouse"
+    bind:this={mouseCable}
+    port={ms}
+    other={() => kb}
+    update={(index) => update('mouse', index)}
+    {aim}
+    {invalidate}
+  />
   <span class="key-popup" bind:this={popup} aria-hidden="true"></span>
   <div class="peripherals">
     <button
@@ -280,14 +436,17 @@
       onlostpointercapture={releaseKey}
       onpointercancel={releaseKey}
       onclick={(e) => {
-        if (!e.detail) type(' ');
+        if (!e.detail && !down.has('Enter') && !down.has('Space')) {
+          const cap = keyByCode.get('Space');
+          if (cap) keyDown(cap);
+        }
       }}
     >
       <span class="joint" bind:this={jack}></span>
       {#each rows as row}
         <span class="key-row" aria-hidden="true">
           {#each row as key}
-            <i style:flex={key.width} data-key={key.name} data-width={key.width}>
+            <i style:flex={key.width} data-code={key.code} data-key={key.name} data-width={key.width}>
               {#if key.label}
                 <svg viewBox={'0 0 ' + key.width * 60 + ' 60'} preserveAspectRatio="none">
                   <text
@@ -337,6 +496,59 @@
 </div>
 
 <style>
+  .port {
+    position: fixed;
+    top: 0;
+    left: 0;
+    pointer-events: auto;
+    z-index: 4;
+    touch-action: manipulation;
+    display: grid;
+    place-items: center;
+    transition: none;
+  }
+  .port[hidden] {
+    display: none;
+  }
+  .port span {
+    position: absolute;
+    width: var(--hole);
+    height: calc(var(--hole) * 0.62);
+    border: 2px dashed #fff8d4;
+    border-radius: 28% / 40%;
+    opacity: 1;
+    pointer-events: none;
+    filter: drop-shadow(0 1px 1px #523315ce);
+    animation: guide 1.75s ease both;
+    transition:
+      scale 0.21s var(--out),
+      box-shadow 0.2s;
+  }
+  @keyframes guide {
+    0%,
+    63% {
+      opacity: 0;
+    }
+    100% {
+      opacity: 1;
+    }
+  }
+  .port.held span,
+  .port:hover span {
+    animation: none;
+  }
+  @media (max-width: 780px) {
+    .port span {
+      border-width: 1px;
+    }
+  }
+  .port.near span,
+  .port:hover span {
+    scale: 1.09;
+    box-shadow:
+      0 0 11px #fffbd3,
+      inset 0 0 9px #ffed91c9;
+  }
   .hardware {
     transition: opacity 0.26s 0.35s;
   }
@@ -346,6 +558,7 @@
   }
   .peripherals {
     position: absolute;
+    z-index: 3;
     bottom: 1%;
     width: min(40vw, 58svh);
     right: 12%;
@@ -446,7 +659,7 @@
   span:nth-child(2) i:last-child {
     background: #f76a53;
   }
-  i:is([data-key='Esc'], [data-key='◯'])::after {
+  i:is([data-key='Esc'], [data-key='Insert'], [data-key='Delete'])::after {
     content: '';
     position: absolute;
     inset: 24%;

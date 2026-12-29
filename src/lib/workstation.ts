@@ -2,6 +2,10 @@ import {
   BoxGeometry,
   BufferGeometry,
   Color,
+  CanvasTexture,
+  PlaneGeometry,
+  DoubleSide,
+  SRGBColorSpace,
   DirectionalLight,
   Float32BufferAttribute,
   Group,
@@ -17,6 +21,8 @@ import {
 } from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+
+import { sockets, jackY, jackZ, paperPoint, writeNote } from './case';
 
 const cream = 0xe4dac4;
 
@@ -83,6 +89,18 @@ function shell() {
   rocker.add(mark);
   model.add(rocker);
   for (let i = 0; i < 7; i++) box(-0.252 + i * 0.021, -0.344, 0.425, 0.009, 0.063, 0.004, 0x655e50, 0.002);
+  box(-0.042, jackY, 0.425, 0.667, 0.096, 0.008, 0xd8cdb7, 0.006);
+  box(-0.042, jackY + 0.046, 0.428, 0.659, 0.004, 0.004, 0xb9ad94);
+  box(-0.042, jackY - 0.046, 0.428, 0.659, 0.004, 0.004, 0xfff5dd);
+  for (const x of sockets) {
+    box(x, jackY - 0.003, jackZ, 0.14, 0.065, 0.007, 0xfff1d4, 0.004);
+    box(x, jackY + 0.001, jackZ + 0.003, 0.136, 0.062, 0.008, 0x9b8d77, 0.005);
+    box(x, jackY, jackZ + 0.006, 0.119, 0.047, 0.007, 0x3e3d37, 0.004);
+    box(x, jackY + 0.002, jackZ + 0.01, 0.104, 0.035, 0.003, 0x191c1c);
+    box(x, jackY - 0.009, jackZ + 0.012, 0.091, 0.009, 0.002, 0x948976);
+    for (const d of [-0.029, -0.01, 0.01, 0.029])
+      box(x + d, jackY - 0.004, jackZ + 0.013, 0.008, 0.004, 0.002, 0xd4b376);
+  }
   const merged = mergeGeometries(parts);
   for (const p of parts) p.dispose();
   model.add(new Mesh(merged, plastic));
@@ -95,6 +113,55 @@ function shell() {
   led.position.set(0.391, -0.469, 0.425);
   model.add(led);
   return { model, led, rocker };
+}
+
+function plug(tag: number) {
+  const head = new Group();
+  function layer(w: number, h: number, d: number, y: number, z: number, color: number, r: number) {
+    const mesh = new Mesh(
+      new RoundedBoxGeometry(w, h, d, 1, r),
+      new MeshStandardMaterial({ color, roughness: 0.57 }),
+    );
+    mesh.position.set(0, y, z);
+    head.add(mesh);
+  }
+  layer(0.112, 0.043, 0.024, 0, 0.019, 0x837966, 0.004);
+  layer(0.121, 0.052, 0.081, 0, 0.062, 0xeee4cb, 0.009);
+  layer(0.122, 0.054, 0.011, 0, 0.046, tag, 0.004);
+  layer(0.051, 0.031, 0.027, -0.002, 0.11, 0xbead8f, 0.006);
+  for (let i = 0; i < 3; i++)
+    layer(0.044 - i * 0.006, 0.034 - i * 0.003, 0.008, -0.004, 0.119 + i * 0.009, 0xe6d8b9, 0.003);
+  return head;
+}
+
+function memo() {
+  const sheet = new OffscreenCanvas(384, 384);
+  writeNote(sheet);
+  const map = new CanvasTexture(sheet);
+  map.colorSpace = SRGBColorSpace;
+  map.anisotropy = 4;
+  const page = new PlaneGeometry(1, 1, 12, 18);
+  const shadow = new PlaneGeometry(1, 1, 12, 18);
+  const uv = page.attributes.uv;
+  const colors: number[] = [];
+  for (let i = 0; i < uv.count; i++) {
+    const u = uv.getX(i),
+      v = 1 - uv.getY(i);
+    const [x, y, z] = paperPoint(u, v);
+    page.attributes.position.setXYZ(i, x, y, z);
+    shadow.attributes.position.setXYZ(i, 0.487, y - 0.003 - 0.016 * v * v, z - 0.009 * v);
+    colors.push(0.105, 0.078, 0.036);
+  }
+  page.computeVertexNormals();
+  shadow.setAttribute('color', new Float32BufferAttribute(colors, 3));
+  const paper = new Mesh(
+    page,
+    new MeshStandardMaterial({ map, transparent: true, side: DoubleSide, roughness: 1 }),
+  );
+  const shade = new Mesh(shadow, new MeshBasicMaterial({ vertexColors: true, transparent: true }));
+  shade.renderOrder = 1;
+  paper.renderOrder = 2;
+  return { paper, shade };
 }
 
 function bezel() {
@@ -174,6 +241,9 @@ export type Orientation = {
   on: boolean;
   perched: boolean;
   closeUp: boolean;
+  keyboard: number;
+  mouse: number;
+  paper: number;
 };
 export type Pose = Omit<Orientation, 'closeUp'> & { x: number; y: number; sx: number; sy: number };
 
@@ -186,7 +256,10 @@ export function createWorkstation(canvas: OffscreenCanvas) {
   camera.position.z = 8;
   const { model, led, rocker } = shell();
   const duck = makeDuck();
-  model.add(duck);
+  const keyboard = plug(0x429f99),
+    mouse = plug(0xe87936);
+  const { paper, shade } = memo();
+  model.add(duck, keyboard, mouse, paper, shade);
   scene.add(model);
   const key = new DirectionalLight(0xfffaf1, 1.92);
   key.position.set(-3, 5, 4);
@@ -203,6 +276,16 @@ export function createWorkstation(canvas: OffscreenCanvas) {
   }
   function render(p: Pose) {
     model.rotation.set(p.pitch, p.yaw, 0, 'XYZ');
+    for (const [mesh, index] of [
+      [keyboard, p.keyboard],
+      [mouse, p.mouse],
+    ] as const) {
+      mesh.visible = index >= 0;
+      if (mesh.visible) mesh.position.set(sockets[index], jackY, jackZ);
+    }
+    paper.visible = shade.visible = p.paper > 0;
+    paper.material.opacity = p.paper;
+    shade.material.opacity = p.paper * 0.28;
     duck.visible = p.perched;
     duck.rotation.set(p.bounce * 0.52, 0.68 - p.yaw * 0.28, p.bounce * 0.24);
     duck.scale.set(1 - p.bounce * 0.23, 1 + p.bounce * 0.45, 1 - p.bounce * 0.23);

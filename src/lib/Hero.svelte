@@ -1,10 +1,12 @@
 <script lang="ts">
   import Light from './Light.svelte';
+  import Arrival from './Arrival.svelte';
   import Machine from './Machine.svelte';
   import Disks from './Disks.svelte';
   import { onMount } from 'svelte';
 
   import type { Disk } from './drive';
+  let settled = $state(false);
   let light = $state('noon');
   let machine: Machine;
   let mounted = $state<Disk | null>(null);
@@ -29,7 +31,7 @@
     <img draggable="false" src="/assets/duck.svg" width="32" height="32" alt="" />
     vveyuux
   </div>
-  <Machine bind:this={machine} bind:active bind:mounted />
+  <Machine bind:this={machine} bind:active bind:mounted bind:settled />
   <div class="letter" inert={active}>
     <h1><span>Veerayuth</span> <span>Bussararungsee</span></h1>
     <p>Software developer in Thailand. <br />I build web and mobile apps.</p>
@@ -61,3 +63,4 @@
     <Disks {mounted} open={(app, source) => machine.insert(app, source)} />
   </div>
 </section>
+<Arrival {settled} />

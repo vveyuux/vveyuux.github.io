@@ -1,0 +1,1 @@
+import{am as t,a,aZ as c,P as o}from"./BXIMZru0.js";function l(e){throw new Error("https://svelte.dev/e/lifecycle_outside_component")}function u(e){t===null&&l(),c&&t.l!==null?s(t).m.push(e):a(()=>{const n=o(e);if(typeof n=="function")return n})}function f(e){t===null&&l(),u(()=>()=>o(e))}function s(e){var n=e.l;return n.u??={a:[],b:[],m:[]}}export{f as a,u as o};

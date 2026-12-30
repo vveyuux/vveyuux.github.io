@@ -17,6 +17,7 @@
       hour: 4,
       sky: '#977ba1',
       wall: '#e3b7a8',
+      desk: '#d49c7c',
       glow: '#ffedc4',
       angle: 149,
       x: 14,
@@ -27,6 +28,7 @@
       hour: 6,
       sky: '#84acaa',
       wall: '#d2d9c1',
+      desk: '#edb17a',
       glow: '#fff1c8',
       angle: 139,
       x: 22,
@@ -37,6 +39,7 @@
       hour: 9,
       sky: '#7baea9',
       wall: '#c8dfd0',
+      desk: '#e3af76',
       glow: '#fff9da',
       angle: 123,
       x: 35,
@@ -47,6 +50,7 @@
       hour: 12,
       sky: '#729888',
       wall: '#cadace',
+      desk: '#dfab71',
       glow: '#fff9de',
       angle: 105,
       x: 52,
@@ -57,6 +61,7 @@
       hour: 14,
       sky: '#96aa8d',
       wall: '#e1c79d',
+      desk: '#f2ae7c',
       glow: '#fff0cb',
       angle: 62,
       x: 69,
@@ -67,6 +72,7 @@
       hour: 17,
       sky: '#985f69',
       wall: '#f2a77f',
+      desk: '#f9a185',
       glow: '#ffe3ac',
       angle: 32,
       x: 81,
@@ -77,6 +83,7 @@
       hour: 19,
       sky: '#202b4f',
       wall: '#48476b',
+      desk: '#735f53',
       glow: '#ea9781',
       angle: 25,
       x: 88,
@@ -87,6 +94,7 @@
       hour: 22,
       sky: '#0e192b',
       wall: '#224055',
+      desk: '#57524b',
       glow: '#7db3bc',
       angle: 150,
       x: 78,
@@ -104,9 +112,11 @@
     const theme = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
     const original = theme?.content;
     document.documentElement.style.setProperty('--wall-color', scene.wall);
+    document.documentElement.style.setProperty('--desk-color', scene.desk);
     if (theme) theme.content = scene.wall;
     return () => {
       document.documentElement.style.removeProperty('--wall-color');
+      document.documentElement.style.removeProperty('--desk-color');
       if (theme && original) theme.content = original;
     };
   });

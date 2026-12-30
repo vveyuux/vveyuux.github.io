@@ -286,7 +286,7 @@ export function createParts(onLost: () => void) {
     holder.clear();
     if (part === 'duck') {
       holder.add(bird);
-      bird.rotation.set(depth * 0.52, 0.68 - yaw * 0.28, depth * 0.24);
+      bird.rotation.set(depth * 0.52, 0.8, depth * 0.24);
       bird.scale.set(1 - depth * 0.23, 1 + depth * 0.45, 1 - depth * 0.23);
     } else if (part === 'paper') {
       holder.add(paper);

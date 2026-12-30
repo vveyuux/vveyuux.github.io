@@ -307,7 +307,6 @@
       lift.target = 0.06;
       if (drag.rotate) {
         yaw.target = (dx / unit) * 4.7;
-        play('turn', pan(cx));
         pitch.target = clamp((-dy / unit) * 0.65, -0.3, 0.61);
       } else {
         tx.reset(clamp(dx, unit * 0.52 - cx, width - cx - unit * 0.52));
@@ -730,6 +729,7 @@
       />
     </svg>
     <div class="shadow" bind:this={shadow}></div>
+    <Duck bind:this={toy} {paintPart} active={active || leaving} {quack} invalidate={request} />
     <canvas bind:this={canvas} aria-hidden="true"></canvas>
     <img
       src="/assets/case.webp"
@@ -877,7 +877,6 @@
               : 'Drag to move'
             : 'Power on'}
     </span>
-    <Duck bind:this={toy} {paintPart} active={active || leaving} {quack} invalidate={request} />
     {#if !missing}<Peripherals
         {paintPart}
         bind:this={peripherals}

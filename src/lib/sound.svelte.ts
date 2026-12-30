@@ -9,20 +9,20 @@ let keyIndex = 0;
 let loading: Promise<void> | undefined;
 let master: GainNode | undefined;
 let noise: AudioBuffer | undefined;
-let lastKey = 0;
 
-function prepare() {
+function prepare(activate = true) {
   if (!sound.enabled || typeof window === 'undefined' || !window.AudioContext) return;
-  const ctx = (context ??= new AudioContext());
-  if (!master) {
-    master = ctx.createGain();
+  if (!context || context.state === 'closed') {
+    context = new AudioContext();
+    master = context.createGain();
     master.gain.value = 0.74;
-    master.connect(ctx.destination);
-    noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+    master.connect(context.destination);
+    noise = context.createBuffer(1, context.sampleRate, context.sampleRate);
     const samples = noise.getChannelData(0);
     for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1;
   }
-  if (ctx.state === 'suspended') void ctx.resume();
+  const ctx = context;
+  if (activate && ctx.state !== 'running') void ctx.resume().catch(() => {});
   loading ??= Promise.all(
     ['desk', 'objects'].map(async (name) => {
       const buffer = await ctx.decodeAudioData(await (await fetch('/assets/' + name + '.mp3')).arrayBuffer());
@@ -65,8 +65,7 @@ type Cue =
   | 'grab'
   | 'drop'
   | 'snap'
-  | 'disk'
-  | 'turn';
+  | 'disk';
 
 export function strike(wide: boolean, pan: number) {
   keyIndex = (keyIndex + 1 + Math.floor(Math.random() * 3)) % 5;
@@ -79,10 +78,6 @@ export function play(effect: Cue = 'tap', pan = 0, strength = 1, voice = 0) {
   const ctx = prepare();
   if (!ctx || !master) return;
   const now = ctx.currentTime;
-  if (effect === 'turn') {
-    if (now - lastKey < 0.055) return;
-    lastKey = now;
-  }
   const output = ctx.createStereoPanner();
   output.pan.value = Math.max(-0.82, Math.min(0.82, pan));
   output.connect(master);
@@ -234,9 +229,6 @@ export function play(effect: Cue = 'tap', pan = 0, strength = 1, voice = 0) {
     case 'tick':
       tone(1410, 810, 0.062, 0.037);
       break;
-    case 'turn':
-      air(130, 450, 0.13, 0.068);
-      break;
     case 'grab':
       sample(2.58, 0.165, 0.35, rate);
       break;
@@ -252,9 +244,39 @@ export function play(effect: Cue = 'tap', pan = 0, strength = 1, voice = 0) {
       tone(372, 241, 0.085, 0.04);
   }
 }
+
+function setSound(enabled: boolean) {
+  sound.enabled = enabled;
+  if (enabled) prepare(false);
+  else stopSlide();
+  if (master && context) master.gain.setTargetAtTime(enabled ? 0.74 : 0, context.currentTime, 0.012);
+}
+
+export function mountSound() {
+  const restore = () => {
+    try {
+      setSound(localStorage.getItem('sound') === 'on');
+    } catch {}
+  };
+  const unlock = () => {
+    if (sound.enabled && context?.state !== 'running') prepare();
+  };
+  const sync = (event: StorageEvent) => {
+    if (event.key === 'sound' || event.key === null) restore();
+  };
+  const controller = new AbortController();
+  const { signal } = controller;
+  restore();
+  window.addEventListener('storage', sync, { signal });
+  window.addEventListener('pageshow', restore, { signal });
+  for (const type of ['pointerdown', 'pointerup', 'touchstart', 'touchend', 'keydown', 'click']) {
+    window.addEventListener(type, unlock, { capture: true, passive: true, signal });
+  }
+  return () => controller.abort();
+}
+
 export function toggleSound() {
-  sound.enabled = !sound.enabled;
-  if (master && context) master.gain.setTargetAtTime(sound.enabled ? 0.74 : 0, context.currentTime, 0.012);
+  setSound(!sound.enabled);
   play('tap');
   try {
     localStorage.setItem('sound', sound.enabled ? 'on' : 'off');

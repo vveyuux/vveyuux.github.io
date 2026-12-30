@@ -59,6 +59,48 @@ html.ready:has(.intro) {
   overscroll-behavior: none;
   overflow: hidden;
 }
+@supports (-webkit-touch-callout: none) {
+  .wall-edge,
+  .desk-edge {
+    position: fixed;
+    inset-inline: 0;
+    height: 14px;
+    z-index: 5;
+    pointer-events: none;
+    transition: background-color var(--light-change);
+  }
+  .wall-edge {
+    top: -7px;
+    background-color: var(--wall-color);
+  }
+  .desk-edge {
+    bottom: -7px;
+    background-color: var(--desk-color);
+  }
+  .wall-edge::after,
+  .desk-edge::after {
+    content: '';
+    position: absolute;
+    inset-inline: 0;
+    background-color: inherit;
+    mask-image: linear-gradient(black, transparent);
+  }
+  .wall-edge::after {
+    top: 100%;
+    height: min(36px, 4dvh);
+  }
+  .desk-edge::after {
+    bottom: 100%;
+    height: min(12px, 1.5dvh);
+    transform: scaleY(-1);
+  }
+  .intro:has(.scene.active) ~ .wall-edge {
+    background-color: #494135;
+  }
+  .intro:has(.scene.active) ~ .desk-edge {
+    background-color: #b8ac95;
+  }
+}
 body:has(.scene.active) {
   overflow: hidden;
 }

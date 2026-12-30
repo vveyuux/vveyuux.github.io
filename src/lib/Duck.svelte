@@ -19,7 +19,9 @@
   let perched = $state(true);
   let mesh: HTMLCanvasElement;
   let scene: Pose;
-  let perch = { x: -0.224, z: 0.11 };
+  const home = { x: -0.224, z: 0.11 };
+  const perchY = 0.773;
+  let perch = home;
   let stretch = 1,
     bounce = 0,
     yaw = 0,
@@ -50,25 +52,26 @@
     const c = Math.cos(scene.yaw),
       s = Math.sin(scene.yaw);
     const dx = (at - scene.x) / scene.sx;
-    return { x: clamp((dx - s * 0.11) / c, -0.417, 0.417), z: 0.11 };
+    if (Math.abs(c) < 0.1) return { x: 0, z: clamp(dx / s, -0.3, 0.18) };
+    return { x: clamp((dx - s * home.z) / c, -0.35, 0.35), z: home.z };
   }
   function roof(at: number) {
     const pos = roofX(at);
-    const top = project(scene, pos.x, 0.778, pos.z);
+    const top = project(scene, pos.x, perchY, pos.z);
     return Math.abs(at - top.x) < size * 0.13 ? top.y : Infinity;
   }
   export function place(p: Pose, unit: number, spring: number, cameraStretch: number, fallback: boolean) {
     if (fallback) sprite.hidden = false;
     scene = p;
-    const home = project(p, -0.224, 0.778, 0.11);
-    homeX = home.x;
-    homeY = home.y;
+    const origin = project(p, home.x, perchY, home.z);
+    homeX = origin.x;
+    homeY = origin.y;
     const resized = Math.abs(unit * 0.468 - size) > 1;
     size = unit * 0.468;
     bounce = spring;
     stretch = cameraStretch;
     if (perched) {
-      const pose = project(p, perch.x, 0.778, perch.z);
+      const pose = project(p, perch.x, perchY, perch.z);
       x = pose.x;
       y = pose.y;
       yaw = p.yaw;
@@ -83,6 +86,7 @@
   }
 
   function paint() {
+    toy.style.zIndex = perched && pitch <= 0 ? '0' : '';
     toy.style.transform =
       'translate3d(' + (x - size * 0.31) + 'px,' + (y - size * 0.31) + 'px,0) scaleY(' + 1 / stretch + ')';
     paintPart(mesh, { part: 'duck', yaw: yaw + heading * 0.42, pitch, depth: perched ? bounce : 0 });
@@ -105,8 +109,8 @@
     returning = false;
     vx = vy = roll = spin = heading = squish = 0;
     perched = true;
-    perch = atHome ? { x: -0.224, z: 0.11 } : roofX(x);
-    const top = project(scene, perch.x, 0.778, perch.z);
+    perch = atHome ? home : roofX(x);
+    const top = project(scene, perch.x, perchY, perch.z);
     x = top.x;
     y = top.y;
     yaw = scene.yaw;

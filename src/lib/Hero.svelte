@@ -77,4 +77,6 @@
     </nav>
   </div>
 </section>
+<div class="wall-edge" aria-hidden="true"></div>
+<div class="desk-edge" aria-hidden="true"></div>
 <Arrival {settled} />

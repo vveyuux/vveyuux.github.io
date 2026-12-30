@@ -1,15 +1,13 @@
 <script lang="ts">
   import '../app.css';
   import { onMount } from 'svelte';
-  import { play, sound, toggleSound } from '$lib/sound.svelte';
+  import { mountSound, play, sound, toggleSound } from '$lib/sound.svelte';
   let { children } = $props();
   let ready = $state(false);
   onMount(() => {
     ready = true;
     document.documentElement.classList.add('ready');
-    try {
-      sound.enabled = localStorage.getItem('sound') === 'on';
-    } catch {}
+    return mountSound();
   });
   function onClick(event: MouseEvent) {
     const target = event.target;

@@ -56,31 +56,6 @@ export const archive: Project[] = [
     repo: 'vveyuux/emotion-analysis-nlp',
   },
   {
-    title: 'Todo List Web App',
-    year: 2023,
-    stack: 'Node.js / Express / MongoDB',
-    description:
-      'Each list has its own URL. You can keep home and work tasks separate, add new items and check them off when you’re done.',
-    image: { src: '/assets/todo.png', alt: 'Task list with shortcuts for today, home and work' },
-    repo: 'vveyuux/todo-list-web-app',
-  },
-  {
-    title: 'Newsletter Signup',
-    year: 2023,
-    stack: 'Node.js / Express / Mailchimp',
-    description:
-      'I connected a signup form to Mailchimp with Express. Subscribers see a confirmation when they join the list and can retry if the request fails.',
-    repo: 'vveyuux/node-api-vercel',
-  },
-  {
-    title: 'PostgreSQL on Kubernetes',
-    year: 2023,
-    stack: 'PostgreSQL / Kubernetes / Shell',
-    description:
-      'I set up a PostgreSQL primary and replica on Kubernetes. The repository includes the StatefulSets, services and scripts that configure replication.',
-    repo: 'vveyuux/Statefulset_PostgreSQL_Kubernetes',
-  },
-  {
     title: 'Simon Game',
     year: 2023,
     stack: 'JavaScript / jQuery',
@@ -95,23 +70,6 @@ export const archive: Project[] = [
     stack: 'JavaScript / HTML / CSS',
     description: 'A two-player dice game. I animated the rolls and kept score in the browser.',
     repo: 'vveyuux/dice-game',
-  },
-  {
-    title: 'Just Rental',
-    year: 2022,
-    stack: 'PHP / SQL',
-    description:
-      'A car rental website where customers can browse vehicles and request bookings. The admin panel lets staff manage the fleet, confirm reservations and cancel bookings.',
-    repo: 'vveyuux/just-rental',
-  },
-  {
-    title: 'Emotion Detection Chatbot',
-    year: 2022,
-    stack: 'Python / TensorFlow / Tkinter',
-    description:
-      'I built a desktop chatbot that reads the emotional tone of a message and adapts its reply. It uses NLTK to process the text and TensorFlow to classify the emotion.',
-    image: { src: '/assets/chatbot.png', alt: 'Chatbot conversation in Tkinter' },
-    repo: 'vveyuux/chatbot-ai-project',
   },
 ];
 

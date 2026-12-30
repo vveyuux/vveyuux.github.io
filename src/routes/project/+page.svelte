@@ -6,7 +6,7 @@
 <PageMeta
   title="Projects — Veerayuth Bussararungsee"
   url="https://vveyuux.github.io/project/"
-  description="Browse Veerayuth’s projects, from PushAs and web apps to machine learning, infrastructure and games, with links to source code."
+  description="Veerayuth Bussararungsee’s projects include PushAs, a calculator for splitting electricity bills, machine learning experiments and browser games."
 />
 
 <main id="main" class="content archive">

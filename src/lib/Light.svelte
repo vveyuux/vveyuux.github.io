@@ -100,6 +100,16 @@
   let controls: HTMLDivElement;
   let button: HTMLButtonElement;
   let scene = $derived(times.find((t) => t.id === light) ?? times[3]);
+  $effect(() => {
+    const theme = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+    const original = theme?.content;
+    document.documentElement.style.setProperty('--wall-color', scene.wall);
+    if (theme) theme.content = scene.wall;
+    return () => {
+      document.documentElement.style.removeProperty('--wall-color');
+      if (theme && original) theme.content = original;
+    };
+  });
   const isNight = (id: string) => id === 'evening' || id === 'midnight';
   function update() {
     const date = new Date();
@@ -345,6 +355,7 @@
     align-items: center;
     gap: clamp(1px, 0.45vw, 8px);
     position: absolute;
+    margin-top: var(--safe-top);
     right: calc(var(--edge) + 44px);
     top: clamp(16px, 4.4svh, 65px);
     z-index: 8;

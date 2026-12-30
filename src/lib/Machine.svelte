@@ -70,6 +70,7 @@
   let paper = 1;
   let width = 0,
     height = 0,
+    centerY = 0,
     cx = 0,
     cy = 0,
     unit = 0,
@@ -117,9 +118,14 @@
   function measure() {
     const r = stage.getBoundingClientRect(),
       socket = outletPosition.getBoundingClientRect();
-    if (flying && (width !== innerWidth || height !== innerHeight)) flying.remove();
-    width = innerWidth;
-    height = innerHeight;
+    const { clientWidth, clientHeight } = space;
+    const bounds = getComputedStyle(cover);
+    const top = parseFloat(bounds.paddingTop);
+    const room = clientHeight - top - parseFloat(bounds.paddingBottom);
+    if (flying && (width !== clientWidth || height !== clientHeight)) flying.remove();
+    width = clientWidth;
+    height = clientHeight;
+    centerY = top + room / 2;
     unit = r.width;
     cx = r.left + unit * 0.5;
     cy = r.top + unit * 0.94;
@@ -131,9 +137,9 @@
       cordX.reset(clamp(cordX.value, 26 - socketX, width - 26 - socketX));
       cordY.reset(clamp(cordY.value, 32 - socketY, height - 32 - socketY));
     }
-    const narrow = width < 720 || width / height < 1.15;
-    sw = Math.round(Math.min(width * (narrow ? 0.918 : 0.706), height * 1.46) / 2) * 2;
-    sh = Math.round(Math.min(height * (narrow ? 0.815 : 0.72), sw * 1.92) / 2) * 2;
+    const narrow = width < 720 || width / room < 1.15;
+    sw = Math.round(Math.min(width * (narrow ? 0.918 : 0.706), room * 1.46) / 2) * 2;
+    sh = Math.round(Math.min(room * (narrow ? 0.815 : 0.72), sw * 1.92) / 2) * 2;
     glass.style.width = sw + 'px';
     glass.style.height = sh + 'px';
     glass.style.setProperty('--stretch', String((sh * tube.width) / (sw * tube.height)));
@@ -162,7 +168,7 @@
     const stretch = Math.pow((sh * tube.width) / (sw * tube.height), smooth((progress - 0.4) / 0.6));
     const scaleY = scaleX * stretch;
     const targetX = mix(homeX, width / 2, smooth(progress / 0.82));
-    const targetY = mix(homeY, height / 2, zoom) + size * scaleY * tube.y * zoom;
+    const targetY = mix(homeY, centerY, zoom) + size * scaleY * tube.y * zoom;
     space.style.transform = progress
       ? 'matrix(' + [scaleX, 0, 0, scaleY, targetX - homeX * scaleX, targetY - homeY * scaleY].join(',') + ')'
       : '';
@@ -619,6 +625,7 @@
     let alive = true;
     const observer = new ResizeObserver(measure);
     observer.observe(stage);
+    observer.observe(cover);
     tick().then(() => {
       if (alive) measure();
     });
@@ -977,6 +984,7 @@
     transform-origin: 0 0;
   }
   .cover {
+    padding-block: var(--safe-top) var(--safe-bottom);
     background: radial-gradient(ellipse at 36% 0, #fff5e0, #ded5c3 90%);
     opacity: 0;
   }
@@ -1457,7 +1465,7 @@
   }
   @media (max-width: 780px) and (min-height: 576px), (max-aspect-ratio: 1/1), (max-width: 559px) {
     .scene:not(.missing) {
-      --unit: min(44vw, max(103px, calc((100svh - 300px) * 0.3)), 22svh);
+      --unit: min(44vw, max(62px, var(--room) * 0.25 - 48px), var(--room) * 0.2);
       bottom: calc(var(--depth) - var(--unit) * 0.16);
       left: calc(40% - var(--unit) / 2);
     }
@@ -1466,8 +1474,8 @@
       top: 53%;
     }
     .hint {
-      top: -1%;
-      left: 91%;
+      top: -4%;
+      left: 96%;
     }
     .cable {
       stroke-width: 4;

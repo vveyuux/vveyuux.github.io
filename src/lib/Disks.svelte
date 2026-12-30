@@ -33,7 +33,7 @@
   nav {
     position: absolute;
     left: 8%;
-    bottom: 4.5%;
+    bottom: calc(var(--room) * 0.045 + var(--safe-bottom));
     display: flex;
     align-items: center;
     gap: 1.8vw;
@@ -187,12 +187,12 @@
   }
   @media (max-width: 780px) and (min-height: 576px), (max-aspect-ratio: 1/1), (max-width: 559px) {
     nav {
-      inset: auto 0 2.4%;
+      inset: auto 0 calc(var(--room) * 0.024 + var(--safe-bottom));
       gap: 4vw;
       justify-content: center;
     }
     button {
-      width: min(24vw, 13.5svh, 146px);
+      width: min(24vw, var(--room) * 0.135, 146px);
     }
     .paper {
       font-size: 13.5cqw;

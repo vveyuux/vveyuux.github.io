@@ -400,6 +400,7 @@
       keyByName.set(cap.dataset.key!.toUpperCase(), cap);
     }
     const watch = new ResizeObserver(measure);
+    watch.observe(keys.closest('.space')!);
     watch.observe(keys);
     watch.observe(mouse);
     measure();
@@ -583,10 +584,10 @@
     position: absolute;
     will-change: transform;
     z-index: 3;
-    bottom: 1%;
+    bottom: calc(var(--room) * 0.01 + var(--safe-bottom));
     width: min(40vw, 58svh);
     right: 12%;
-    height: 20%;
+    height: calc(var(--room) * 0.2);
     perspective: 830px;
   }
   .keyboard,
@@ -769,10 +770,10 @@
   }
   @media (max-width: 780px) and (min-height: 576px), (max-aspect-ratio: 1/1), (max-width: 559px) {
     .peripherals {
-      right: calc(50% - min(33vw, 20.5svh));
-      width: min(66vw, 41svh);
-      bottom: 16.3%;
-      height: 10.8%;
+      right: calc(50% - min(33vw, var(--room) * 0.205));
+      width: min(66vw, var(--room) * 0.41);
+      bottom: calc(var(--room) * 0.163 + var(--safe-bottom));
+      height: calc(var(--room) * 0.108);
     }
     .keyboard {
       padding: 1.38%;

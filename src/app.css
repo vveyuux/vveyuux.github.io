@@ -33,9 +33,13 @@
   --ink-change: color 1.1s cubic-bezier(0.87, 0, 0.13, 1);
   --light-change: 1.1s cubic-bezier(0.65, 0, 0.35, 1);
   --paper: #f7f7f5;
-  --edge: clamp(24px, 7.5vw, 150px);
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --edge: max(clamp(24px, 7.5vw, 150px), var(--safe-left) + 12px, var(--safe-right) + 12px);
 
-  background: var(--paper);
+  background: var(--wall-color, var(--paper));
   color: #292929;
   font:
     400 16px/1.52 DM,
@@ -50,6 +54,10 @@ h1,
 h2,
 p {
   margin: 0;
+}
+html.ready:has(.intro) {
+  overscroll-behavior: none;
+  overflow: hidden;
 }
 body:has(.scene.active) {
   overflow: hidden;
@@ -171,8 +179,8 @@ svg {
 .skip:focus {
   position: fixed;
   z-index: 20;
-  top: 1em;
-  left: 1em;
+  top: calc(var(--safe-top) + 1em);
+  left: calc(var(--safe-left) + 1em);
 }
 [hidden],
 .ready .fallback,
@@ -182,9 +190,12 @@ html:not(.ready) .socket {
 }
 
 .intro {
-  --depth: 28%;
+  --view-height: 100vh;
+  --room: calc(var(--view-height) - var(--safe-top) - var(--safe-bottom));
+  --depth: calc(var(--room) * 0.28 + var(--safe-bottom));
   width: 100%;
-  min-height: max(100svh, 530px);
+  min-height: var(--view-height);
+  contain: layout;
   position: relative;
   isolation: isolate;
   --tint: brightness(1) saturate(1) sepia(0) hue-rotate(0deg);
@@ -197,7 +208,12 @@ html:not(.ready) .socket {
   background: #c5d4bd;
   color: var(--ink);
   transition: var(--ink-change);
-  overflow: hidden;
+  overflow: clip;
+}
+@supports (height: 100dvh) {
+  .intro {
+    --view-height: 100dvh;
+  }
 }
 .intro[data-light='dawn'] {
   --ink: #372743;
@@ -366,6 +382,7 @@ html:not(.ready) .lighting {
 .brand,
 .sound:not([hidden]) {
   position: absolute;
+  margin-top: var(--safe-top);
   top: clamp(16px, 4.4svh, 65px);
   height: 44px;
   display: flex;
@@ -481,7 +498,7 @@ body:has(.scene.active) .sound {
 }
 .fallback,
 .archive {
-  padding: 90px 0;
+  padding: calc(90px + var(--safe-top)) 0 calc(90px + var(--safe-bottom));
 }
 .fallback h2,
 .fallback p,
@@ -539,6 +556,7 @@ main.missing > a {
 }
 main.missing {
   min-height: 100svh;
+  padding-block: var(--safe-top) var(--safe-bottom);
   display: grid;
   place-items: center;
   align-content: center;
@@ -546,7 +564,7 @@ main.missing {
 
 .fallback,
 .archive {
-  width: min(630px, 100% - 48px);
+  width: min(630px, 100% - 48px - var(--safe-left) - var(--safe-right));
   margin: auto;
 }
 main.missing h1,
@@ -558,11 +576,10 @@ main.missing h1 {
 }
 @media (max-width: 780px) and (min-height: 576px), (max-aspect-ratio: 1/1), (max-width: 559px) {
   :root {
-    --edge: clamp(18px, 6vw, 60px);
+    --edge: max(clamp(18px, 6vw, 60px), var(--safe-left) + 12px, var(--safe-right) + 12px);
   }
   .intro {
-    --depth: 30.5%;
-    min-height: max(100svh, 568px);
+    --depth: calc(var(--room) * 0.305 + var(--safe-bottom));
   }
   .brand,
   .sound:not([hidden]) {
@@ -577,17 +594,18 @@ main.missing h1 {
     height: 27px;
   }
   .letter {
-    top: clamp(76px, 9.2svh, 126px);
+    top: clamp(60px, var(--room) * 0.105, 126px);
+    margin-top: var(--safe-top);
     transform: none;
     max-width: calc(100% - var(--edge) * 2);
   }
   .letter h1 {
-    font-size: min(15.15vw, 9.6svh);
+    font-size: min(15.15vw, var(--room) * 0.09);
     line-height: 0.805;
   }
   .letter p {
-    font-size: clamp(13px, min(4.05vw, 2.25svh), 23px);
-    margin-top: 1.8svh;
+    font-size: clamp(13px, min(4.05vw, var(--room) * 0.0225), 23px);
+    margin-top: calc(var(--room) * 0.018);
     text-wrap: balance;
   }
 
@@ -612,9 +630,6 @@ main.missing h1 {
   .socials {
     margin-top: 5px;
   }
-  .intro {
-    min-height: max(100svh, 320px);
-  }
 }
 @media (max-height: 575px) and (min-width: 560px) and (orientation: landscape) and (max-width: 699px),
   (max-height: 385px) and (min-width: 700px) {
@@ -637,7 +652,7 @@ main.missing h1 {
     top: 60px;
   }
   .letter h1 {
-    font-size: min(15vw, 8.7svh);
+    font-size: min(15vw, var(--room) * 0.087);
   }
   .letter p {
     line-height: 1.28;
@@ -652,7 +667,7 @@ main.missing h1 {
     top: 62px;
   }
   .letter h1 {
-    font-size: 8.6svh;
+    font-size: calc(var(--room) * 0.086);
   }
   .socials {
     margin-top: 0;
@@ -660,14 +675,11 @@ main.missing h1 {
 }
 @media (max-width: 629px) and (min-height: 760px) {
   .letter {
-    top: 10%;
+    top: calc(var(--room) * 0.1);
   }
   .letter p {
-    font-size: clamp(14px, min(4.1vw, 2.23svh), 21px);
-    margin-top: 2.1svh;
-  }
-  .letter h1 {
-    font-size: min(15.15vw, 9svh);
+    font-size: clamp(14px, min(4.1vw, var(--room) * 0.0223), 21px);
+    margin-top: calc(var(--room) * 0.021);
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -687,11 +699,12 @@ html:not(.ready) .hint {
 @media (scripting: none) {
   .intro {
     min-height: 380px;
-    padding: 100px var(--edge) 0;
+    padding: calc(100px + var(--safe-top)) var(--edge) 0;
   }
   .letter {
     position: relative;
     inset: auto;
+    margin-top: 0;
     transform: none;
     max-width: none;
   }

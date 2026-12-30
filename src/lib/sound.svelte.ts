@@ -9,23 +9,16 @@ let keyIndex = 0;
 let loading: Promise<void> | undefined;
 let master: GainNode | undefined;
 let noise: AudioBuffer | undefined;
+const pending: { time: number; args: [Cue, number, number, number] }[] = [];
+const maxWait = 500;
 
-function prepare(activate = true) {
-  if (!sound.enabled || typeof window === 'undefined' || !window.AudioContext) return;
-  if (!context || context.state === 'closed') {
-    context = new AudioContext();
-    master = context.createGain();
-    master.gain.value = 0.74;
-    master.connect(context.destination);
-    noise = context.createBuffer(1, context.sampleRate, context.sampleRate);
-    const samples = noise.getChannelData(0);
-    for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1;
-  }
-  const ctx = context;
-  if (activate && ctx.state !== 'running') void ctx.resume().catch(() => {});
-  loading ??= Promise.all(
+function loadSamples() {
+  if (loading || (!context && !window.OfflineAudioContext)) return;
+  const decoder = context ?? new OfflineAudioContext(1, 1, 44100);
+  loading = Promise.all(
     ['desk', 'objects'].map(async (name) => {
-      const buffer = await ctx.decodeAudioData(await (await fetch('/assets/' + name + '.mp3')).arrayBuffer());
+      const response = await fetch('/assets/' + name + '.mp3');
+      const buffer = await decoder.decodeAudioData(await response.arrayBuffer());
       if (name === 'desk') foley = buffer;
       else objects = buffer;
     }),
@@ -34,7 +27,35 @@ function prepare(activate = true) {
     .catch(() => {
       loading = undefined;
     });
-  return ctx;
+}
+
+function flush() {
+  if (!pending.length || context?.state !== 'running' || !sound.enabled) return;
+  const now = performance.now();
+  const cues = pending.splice(0).filter((cue) => now - cue.time < maxWait);
+  const [press, release] = cues;
+  if (press) emit(0, ...press.args);
+  if (release) emit(Math.max(0.03, Math.min(0.08, (release.time - press.time) / 1000)), ...release.args);
+}
+
+function unlock(event?: Event) {
+  if (!sound.enabled || !window.AudioContext) return;
+  if (context?.state === 'running') return flush();
+  if (event && !event.isTrusted) return;
+  if (event?.type === 'pointerdown' && (event as PointerEvent).pointerType !== 'mouse') return;
+  if (!context || context.state === 'closed') {
+    context = new AudioContext({ latencyHint: 'interactive' });
+    master = context.createGain();
+    master.gain.value = 0.74;
+    master.connect(context.destination);
+    noise = context.createBuffer(1, context.sampleRate, context.sampleRate);
+    const samples = noise.getChannelData(0);
+    for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1;
+    context.onstatechange = flush;
+  }
+  loadSamples();
+  if (context.state === 'running') flush();
+  else void context.resume().then(flush).catch(() => {});
 }
 
 type Cue =
@@ -75,9 +96,21 @@ export function strike(wide: boolean, pan: number) {
 }
 
 export function play(effect: Cue = 'tap', pan = 0, strength = 1, voice = 0) {
-  const ctx = prepare();
+  if (!sound.enabled) return;
+  if (context?.state !== 'running') {
+    if (pending.length === 2) pending.shift();
+    pending.push({ time: performance.now(), args: [effect, pan, strength, voice] });
+    return;
+  }
+  flush();
+  emit(0, effect, pan, strength, voice);
+}
+
+function emit(offset: number, effect: Cue, pan: number, strength: number, voice: number) {
+  const ctx = context;
   if (!ctx || !master) return;
-  const now = ctx.currentTime;
+  if (!loading) loadSamples();
+  const now = Math.max(ctx.currentTime, 0.035) + offset;
   const output = ctx.createStereoPanner();
   output.pan.value = Math.max(-0.82, Math.min(0.82, pan));
   output.connect(master);
@@ -247,8 +280,11 @@ export function play(effect: Cue = 'tap', pan = 0, strength = 1, voice = 0) {
 
 function setSound(enabled: boolean) {
   sound.enabled = enabled;
-  if (enabled) prepare(false);
-  else stopSlide();
+  if (enabled) loadSamples();
+  else {
+    pending.length = 0;
+    stopSlide();
+  }
   if (master && context) master.gain.setTargetAtTime(enabled ? 0.74 : 0, context.currentTime, 0.012);
 }
 
@@ -258,9 +294,6 @@ export function mountSound() {
       setSound(localStorage.getItem('sound') === 'on');
     } catch {}
   };
-  const unlock = () => {
-    if (sound.enabled && context?.state !== 'running') prepare();
-  };
   const sync = (event: StorageEvent) => {
     if (event.key === 'sound' || event.key === null) restore();
   };
@@ -269,7 +302,7 @@ export function mountSound() {
   restore();
   window.addEventListener('storage', sync, { signal });
   window.addEventListener('pageshow', restore, { signal });
-  for (const type of ['pointerdown', 'pointerup', 'touchstart', 'touchend', 'keydown', 'click']) {
+  for (const type of ['pointerdown', 'pointerup', 'touchend', 'keydown', 'click']) {
     window.addEventListener(type, unlock, { capture: true, passive: true, signal });
   }
   return () => controller.abort();
@@ -277,6 +310,7 @@ export function mountSound() {
 
 export function toggleSound() {
   setSound(!sound.enabled);
+  unlock();
   play('tap');
   try {
     localStorage.setItem('sound', sound.enabled ? 'on' : 'off');
@@ -294,8 +328,8 @@ export function stopSlide() {
 
 export function slide(speed: number, pan: number) {
   if (!sound.enabled || !speed) return;
-  const ctx = prepare();
-  if (!ctx || !objects || !master) return;
+  const ctx = context;
+  if (ctx?.state !== 'running' || !objects || !master) return;
   const now = ctx.currentTime;
   if (!friction) {
     const source = ctx.createBufferSource(),

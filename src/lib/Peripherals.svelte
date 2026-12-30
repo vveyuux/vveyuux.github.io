@@ -772,7 +772,7 @@
     .peripherals {
       right: calc(50% - min(33vw, var(--room) * 0.205));
       width: min(66vw, var(--room) * 0.41);
-      bottom: calc(var(--room) * 0.163 + var(--safe-bottom));
+      bottom: calc(var(--room) * 0.15 + var(--safe-bottom));
       height: calc(var(--room) * 0.108);
     }
     .keyboard {

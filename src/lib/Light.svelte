@@ -363,11 +363,11 @@
   .lighting {
     display: flex;
     align-items: center;
-    gap: clamp(1px, 0.45vw, 8px);
+    gap: clamp(6px, 0.45vw, 8px);
     position: absolute;
     margin-top: var(--safe-top);
     right: calc(var(--edge) + 44px);
-    top: clamp(16px, 4.4svh, 65px);
+    top: var(--toolbar-top);
     z-index: 8;
     transition:
       opacity 0.22s 0.56s,
@@ -539,20 +539,5 @@
     left: 28%;
     background: transparent;
     box-shadow: -4px 2px #fff7ce;
-  }
-  @media (max-width: 780px) and (min-height: 576px), (max-aspect-ratio: 1/1), (max-width: 559px) {
-    .lighting {
-      top: clamp(10px, 2.2svh, 26px);
-    }
-  }
-  @media (max-height: 575px) and (min-width: 560px) and (orientation: landscape) {
-    .lighting {
-      top: 10px;
-    }
-  }
-  @media (max-width: 629px) and (max-height: 645px) and (orientation: portrait) {
-    .lighting {
-      top: 7px;
-    }
   }
 </style>

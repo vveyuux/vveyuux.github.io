@@ -7,7 +7,8 @@ export const experience = [
     title: 'Software Engineer',
     period: 'Jun 2026 – Present',
     mode: 'Hybrid',
-    description: 'I design web applications and work on the infrastructure that runs them.',
+    description:
+      'I work with my team on the frontend and backend of web apps for clients. I also help with the infrastructure those apps run on.',
   },
   {
     company: 'GPM Global Company Limited',
@@ -16,7 +17,7 @@ export const experience = [
     period: 'Jun 2025 – May 2026',
     mode: 'Hybrid',
     description:
-      'I worked with Next.js, .NET Core, Spring Boot and Go. My work also covered Docker, Kubernetes and cloud computing.',
+      'I worked on web pages in Next.js and backend services in .NET Core, Spring Boot and Go. We used Docker and Kubernetes to run the apps in the cloud.',
   },
   {
     company: 'Sirisoft Public Company Limited',
@@ -41,3 +42,8 @@ export const experience = [
 ];
 
 export const currentRole = experience[0];
+
+export const about = [
+  `I work at ${currentRole.shortName}. I like to tinker with small projects in my spare time. PushAs started as a way to keep my work and personal Git accounts separate.`,
+  'I studied computer engineering at the University of the Thai Chamber of Commerce.',
+];

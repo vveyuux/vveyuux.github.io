@@ -51,7 +51,7 @@
   </Machine>
   <div class="letter" inert={active}>
     <h1><span>Veerayuth</span> <span>Bussararungsee</span></h1>
-    <p>Software engineer in Thailand. <br />I build web and mobile apps.</p>
+    <p>I’m a programmer in Bangkok. <br />I work on web and mobile apps.</p>
     <nav class="socials" aria-label="Contact">
       <a href="https://github.com/vveyuux">GitHub<svg aria-hidden="true"><use href="#external" /></svg></a>
       <a href={linkedIn}>

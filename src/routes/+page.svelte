@@ -1,7 +1,7 @@
 <script lang="ts">
   import Hero from '$lib/Hero.svelte';
   import PageMeta from '$lib/PageMeta.svelte';
-  import { currentRole, experience, linkedIn } from '$lib/experience';
+  import { about, currentRole, experience, linkedIn } from '$lib/experience';
   import { archive } from '$lib/projects';
   import { onMount } from 'svelte';
 
@@ -56,8 +56,8 @@
 <PageMeta
   title={profile.mainEntity.name}
   url={profile.url}
-  description="Veerayuth Bussararungsee is a software engineer in Thailand. Explore his work history and projects, including PushAs, a desktop app for managing Git accounts."
-  socialDescription="Software engineer in Thailand. Explore my work history, PushAs and other projects."
+  description="Veerayuth Bussararungsee is a software engineer in Bangkok, Thailand. He works on web and mobile apps and made PushAs to manage separate Git accounts."
+  socialDescription="I’m a programmer in Bangkok. I work on web and mobile apps and spend some of my free time on side projects like PushAs."
 />
 
 <main id="main">
@@ -84,10 +84,9 @@
       </article>
     {/each}
     <h2>About</h2>
-    <p>
-      Veerayuth Bussararungsee, Computer Engineering graduate from the University of the Thai Chamber of
-      Commerce.
-    </p>
+    {#each about as paragraph}
+      <p>{paragraph}</p>
+    {/each}
     <a href="mailto:vbussararungsee.work@gmail.com">vbussararungsee.work@gmail.com</a>
   </div>
 </main>

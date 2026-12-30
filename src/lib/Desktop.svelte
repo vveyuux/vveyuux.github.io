@@ -5,7 +5,7 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
   import { archive, featured } from './projects';
-  import { currentRole, experience, linkedIn } from './experience';
+  import { about, currentRole, experience, linkedIn } from './experience';
   import { play, sound, toggleSound } from './sound.svelte';
   import Icon from './Icon.svelte';
   import PixelPortrait from './PixelPortrait.svelte';
@@ -283,11 +283,9 @@
                   <h2>Veerayuth<br />Bussararungsee</h2>
                   <small>{currentRole.title} / Thailand</small>
                 </div>
-                <p>
-                  I work at {currentRole.shortName} in Bangkok. Outside work, I build tools for everyday problems,
-                  like keeping my Git accounts separate or splitting one electricity bill between two homes.
-                </p>
-                <p>I studied computer engineering at the University of the Thai Chamber of Commerce.</p>
+                {#each about as paragraph}
+                  <p>{paragraph}</p>
+                {/each}
                 <div class="actions">
                   <a href="/resume.pdf" target="_blank" rel="noopener">Résumé ↗</a><a
                     href="mailto:vbussararungsee.work@gmail.com"

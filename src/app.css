@@ -318,6 +318,7 @@ html:not(.ready) .lighting {
 }
 .desk {
   position: absolute;
+  will-change: transform;
   inset: auto 0 0;
   height: var(--depth);
   background:

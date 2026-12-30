@@ -581,6 +581,7 @@
   }
   .peripherals {
     position: absolute;
+    will-change: transform;
     z-index: 3;
     bottom: 1%;
     width: min(40vw, 58svh);
@@ -666,11 +667,12 @@
       sans-serif;
     color: #5d6065;
     text-transform: uppercase;
-    background: linear-gradient(110deg, #f9f9f8, #e6e6ec);
+    background:
+      linear-gradient(#fff9, transparent 1px, transparent calc(100% - 1px), #64606845),
+      linear-gradient(90deg, transparent calc(100% - 1px), #64606838),
+      linear-gradient(110deg, #f9f9f8, #e6e6ec);
     box-shadow:
-      inset 0 1px 1px #fff9,
-      inset -1px -1px 1px #64606838,
-      0 1px 1px #554f55,
+      0 1px #554f55,
       0 0 0 0.27cqw #4e484997;
   }
   i svg {
@@ -777,9 +779,7 @@
       height: 85%;
     }
     .keyboard i {
-      box-shadow:
-        inset -1px -1px 1px #65616825,
-        0 0 0 0.32cqw #312f2c80;
+      box-shadow: 0 0 0 0.32cqw #312f2c80;
     }
     .keyboard,
     .mouse {

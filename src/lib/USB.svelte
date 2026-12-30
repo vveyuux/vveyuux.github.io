@@ -103,26 +103,24 @@
     const my = mix(midY, flatY, edge);
     const tangentX = mix((bx1 + ex - ax1 - startX) / 8, flatX, edge);
     const tangentY = mix((by1 + ey - ay1 - startY) / 8, size * 0.09, edge);
-    lead.setAttribute(
-      'd',
-      [
-        'M',
-        startX,
-        startY,
-        'C',
-        (startX + ax1) / 2,
-        (startY + ay1) / 2,
-        mx - tangentX,
-        my - tangentY,
-        mx,
-        my,
-        'S',
-        (ex + bx1) / 2,
-        (ey + by1) / 2,
-        ex,
-        ey,
-      ].join(' '),
-    );
+    const path = [
+      'M',
+      startX,
+      startY,
+      'C',
+      (startX + ax1) / 2,
+      (startY + ay1) / 2,
+      mx - tangentX,
+      my - tangentY,
+      mx,
+      my,
+      'S',
+      (ex + bx1) / 2,
+      (ey + by1) / 2,
+      ex,
+      ey,
+    ].join(' ');
+    if (lead.getAttribute('d') !== path) lead.setAttribute('d', path);
     const w = connected ? clamp(unit * 0.2, 23, 45) : 42;
     const h = connected ? clamp(unit * 0.135, 20, 39) : 44;
     plug.style.width = w + 'px';
@@ -403,7 +401,7 @@
     --tag: #e28b49;
   }
   .wire {
-    position: fixed;
+    position: absolute;
     inset: 0;
     z-index: 3;
     width: 100%;

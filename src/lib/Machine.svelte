@@ -104,6 +104,9 @@
   const springs = [yaw, pitch, lift, bounce, tx, ty, slack, cordX, cordY, swing, angle];
 
   const translate = (x: number, y: number) => 'translate(' + x + 'px,' + y + 'px)';
+  function setHidden(element: HTMLElement, hidden: boolean) {
+    if (element.hidden !== hidden) element.hidden = hidden;
+  }
   function request() {
     if (!frame) {
       previous = performance.now();
@@ -185,9 +188,10 @@
       closeUp: progress >= 0.75,
     });
     if (!settled && (pose || !machine || machine.failed)) settled = true;
-    if (pose && !(reduced && active && (pose.yaw || pose.pitch))) {
-      poster.hidden = true;
-      canvas.hidden = false;
+    const showModel = pose && !(reduced && active && (pose.yaw || pose.pitch));
+    setHidden(poster, !!showModel);
+    setHidden(canvas, !showModel);
+    if (showModel) {
       canvas.style.transform = translate(p.x - size * 0.75, p.y - size * 1.25) + scale;
       p.yaw = pose.yaw;
       p.pitch = pose.pitch;
@@ -195,8 +199,6 @@
       const frontal = progress > 0.32;
       p.yaw = frontal ? 0 : restingYaw;
       p.pitch = frontal ? 0 : restingPitch;
-      poster.hidden = false;
-      canvas.hidden = true;
       const image = frontal ? '/assets/station.webp' : '/assets/case.webp';
       if (poster.getAttribute('src') !== image) {
         poster.src = image;
@@ -237,12 +239,12 @@
       dy = lamp.y - slot.y;
     drive.style.setProperty('--lx', dx * Math.cos(a) + dy * Math.sin(a) + 'px');
     drive.style.setProperty('--ly', dy * Math.cos(a) - dx * Math.sin(a) + 'px');
-    drive.hidden = !mounted || !!flying || Math.cos(p.yaw) < 0.35;
+    setHidden(drive, !mounted || !!flying || Math.cos(p.yaw) < 0.35);
     const button = project(p, -0.357, -0.339, 0.461);
     const hit = clamp(size * 0.15, 36, 58);
     powerButton.style.transform = translate(button.x - hit / 2, button.y - hit / 2);
     powerButton.style.width = powerButton.style.height = hit + 'px';
-    powerButton.hidden = missing || Math.cos(p.yaw) < 0.35 || active || leaving;
+    setHidden(powerButton, missing || Math.cos(p.yaw) < 0.35 || active || leaving);
     const wire = project(p, 0.08, -0.29, -0.1);
     const x = socketX + cordX.value;
     const y = socketY + cordY.value;
@@ -266,7 +268,7 @@
       endX,
       endY,
     ].join(' ');
-    line.setAttribute('d', path);
+    if (line.getAttribute('d') !== path) line.setAttribute('d', path);
     plug.style.transform = translate(x - 26, y - 26) + ' rotate(' + turn + 'rad)';
     frame = progress !== Number(active) || springs.some((s) => s.moving) ? requestAnimationFrame(draw) : 0;
   }
@@ -952,7 +954,9 @@
     pointer-events: none;
   }
   .space {
+    transform: translateZ(0);
     transform-origin: 0 0;
+    will-change: transform;
   }
   .scene:not(.ready) .space {
     visibility: hidden;
@@ -980,6 +984,7 @@
     pointer-events: auto;
   }
   .cable {
+    position: absolute;
     stroke-width: 5.5;
     stroke: #554f42;
     filter: drop-shadow(1px 2px 1px #4029114f);
@@ -1315,6 +1320,7 @@
     pointer-events: none;
   }
   .glass {
+    will-change: transform;
     border-radius: 5.5% / 7.5%;
     background: radial-gradient(ellipse at 48% 40%, #333a37, #101518);
     overflow: hidden;

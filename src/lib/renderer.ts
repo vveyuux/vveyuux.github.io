@@ -59,7 +59,8 @@ export function startRenderer(canvas: HTMLCanvasElement, invalidate: () => void)
         return;
       }
       item.surface.transferFromImageBitmap(data.image);
-      (item.surface.canvas as HTMLCanvasElement).dataset.drawn = '';
+      const canvas = item.surface.canvas as HTMLCanvasElement;
+      if (!canvas.hasAttribute('data-drawn')) canvas.dataset.drawn = '';
       if (item.queued !== item.pose) {
         item.queued = item.pose;
         worker.postMessage(item.pose);

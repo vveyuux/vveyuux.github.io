@@ -85,6 +85,8 @@
 
 {#if !dismissed}
   <div class="arrival" out:fade={{ duration: reduced ? 0 : 430, easing: cubicInOut }}>
+    <div class="wall-edge" aria-hidden="true"></div>
+    <div class="desk-edge" aria-hidden="true"></div>
     <div class="loading">
       <svg class="pond" viewBox="0 0 72 29" shape-rendering="crispEdges" aria-hidden="true">
         <path fill="#c4dcc2" d="M8 21h55v1h6v1h-7v1H13v-1H5v-1h3z" />
@@ -122,12 +124,15 @@
 
 <style>
   .arrival {
+    --wall-color: #d1e1d1;
+    --desk-color: var(--wall-color);
     position: fixed;
     inset: 0;
     z-index: 30;
-    display: grid;
-    place-items: center;
-    background: radial-gradient(ellipse at center, #fff9df, #edf1dc 49%, #bfd8cc);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--wall-color) radial-gradient(ellipse at center, #fff9df, #edf1dc 49%, #bfd8cc);
     animation: failsafe 0s 5.5s forwards;
   }
   .arrival::before {
